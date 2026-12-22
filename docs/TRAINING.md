@@ -69,13 +69,19 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU build
 
 ### Build the corpus (once, or use the bundled one)
 
-`data/corpus.txt` is already in the repo. To rebuild it (downloads 2 public-domain books + generates the original instruction dataset):
+`data/corpus.txt` is already in the repo. To rebuild it (2 public-domain books + the original instruction dataset):
 
 ```bash
-python3 python/make_corpus.py            # online (Gutenberg) + built-in data
-python3 python/make_corpus.py --offline  # built-in instruction data only
-python3 python/make_corpus.py --repeats 12   # repeat instruction block more (more chatty model)
+python3 python/make_corpus.py                 # use cached sources or download, then write data/corpus.txt
+python3 python/make_corpus.py --offline       # rebuild from cached sources in data/sources/ (no network)
+python3 python/make_corpus.py --offline --check  # verify the rebuild is byte-identical to data/corpus.txt
+python3 python/make_corpus.py --repeats 12    # repeat instruction block more (more chatty model)
 ```
+
+The raw Gutenberg files live in `data/sources/11-0.txt` and
+`data/sources/1661-0.txt` and every copy is verified against the SHA-256
+pinned in `python/make_corpus.py` before use; a mismatch stops with a clear
+error. The default build's corpus SHA-256 is `6865f73ec20370f7a713df400892546856550229c7e487aca8ea28107d3de9b8`.
 
 ### Train from scratch
 

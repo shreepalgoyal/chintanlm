@@ -186,9 +186,14 @@ The fast path is autograd-free raw Float32Array math that mirrors
 `tensor.js` accumulation order exactly, so cached logits are bit-identical to
 `forward()` (pinned in `tests/run-tests.mjs`). When the window slides past
 `context_len`, absolute positions restart at 0, so the cache is re-prefilled
-for the new window. `python/model.py` + `python/benchmark.py` still recompute
-the full forward each token (the twin’s reference path). Sampling
-(`sampleToken`):
+for the new window.
+
+The PyTorch twin mirrors the same cache in `python/model.py`:
+`create_kv_cache`, `forward_step`, `prefill_cache` and `generate_cached`.
+`python/generate.py` and the greedy path in `python/benchmark.py` use it;
+cached logits match `forward()` within float32 tolerance (~2e-5) and greedy
+tokens match the JS cached path token-for-token (`tests/run-python-tests.py`).
+Sampling (`sampleToken`):
 
 - `temperature ≤ 0.01` → greedy argmax. **Recommended: near-greedy (0.05,
   top-K 1 — the app's default Precise mode); ≈0.3–0.6 only if you want
@@ -247,7 +252,12 @@ untrained byte-level model (so the Train tab always works).
 Corpus v2: 1,136,021 chars (Alice 144k + Sherlock excerpt 340k + original
 India-first instruction/facts/multi-turn text repeated ×8 shuffled) → 512,037 tokens.
 (v1 corpus was 789k chars / 336,695 tokens.)
-See `python/make_corpus.py` for exact composition. Note the 95/5
+See `python/make_corpus.py` for exact composition. The raw Gutenberg files
+are cached in `data/sources/` and checked against pinned SHA-256s before use;
+`python3 python/make_corpus.py --offline --check` rebuilds the default corpus
+from those cached files and compares it with `data/corpus.txt`
+(SHA-256 `6865f73ec20370f7a713df400892546856550229c7e487aca8ea28107d3de9b8`).
+Note the 95/5
 train/val split slices the corpus sequentially, so “val” (last 5%) is
 instruction-heavy and optimistic; treat train loss as the honest number.
 
@@ -281,13 +291,14 @@ Training-side, v2 added explicit multi-turn conversations (contiguous exchange b
 |---|---|
 | `js/tensor.js` | autograd ops + backward |
 | `js/tokenizer.js` / `python/tokenizer.py` | byte-BPE (twins) |
-| `js/model.js` / `python/model.py` | transformer (twins), KV-cache decode (JS), sampling, q8 io |
+| `js/model.js` / `python/model.py` | transformer (twins), KV-cache decode (JS + Python), sampling, q8 io |
 | `js/train.js` / `python/train.py` | AdamW, schedules, batching, CLI |
 | `js/benchmarks.js` / `python/benchmark.py` | eval suites (QA, arithmetic LCG, perplexity, speed) |
 | `js/app.js` | browser UI (pages, chats, settings, async generate/train, benchmarks runner) |
 | `tools/build_browser.py` | single-file `index.html` builder (`--check` verifies sync) |
 | `tests/run-tests.mjs` | gradchecks, parity, training smoke test |
-| `tests/run-python-tests.py` | PyTorch twin suite: parity, benchmark regression, train.py flows |
+| `tests/run-python-tests.py` | PyTorch twin suite: parity, KV cache, benchmark regression, corpus reproducibility, train.py flows |
+| `data/sources/` | cached public-domain Gutenberg raw files (SHA-256 pinned in `python/make_corpus.py`) |
 | `tests/parity-check.mjs` | JS reference ids/tokens consumed by the Python suite |
 | `tests/smoke-bundle.mjs` | headless drive of the built `index.html` |
 | `.github/workflows/ci.yml` | CI: Node tests, build-drift check, Python twin tests |

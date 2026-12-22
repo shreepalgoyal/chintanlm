@@ -74,6 +74,10 @@ body {
 button { font-family: inherit; }
 .hidden { display: none !important; }
 .mobile-only { display: none; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 
 /* ------------------------------------------------------------- app layout */
 .app { display: flex; height: 100dvh; overflow: hidden; }
@@ -423,6 +427,15 @@ dl.spec dd { margin: 0; font-weight: 600; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ----------------------------------------------------------- accessibility */
+/* Visible keyboard focus (light + dark): outline uses the current text color. */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, [role="menuitem"]:focus-visible, .suggest-card:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.chat-item .open-chat:focus-visible, .dd-item:focus-visible { outline-offset: -2px; }
+
 /* --------------------------------------------------------------- responsive */
 @media (max-width: 820px) {
   .mobile-only { display: inline-flex; }
@@ -500,15 +513,15 @@ dl.spec dd { margin: 0; font-weight: 600; }
   <!-- ================================= MAIN ================================= -->
   <main id="main">
     <header id="topbar">
-      <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open sidebar">☰</button>
+      <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open sidebar" aria-expanded="false" aria-controls="sidebar">☰</button>
 
       <div class="model-select">
-        <button id="modelSelectBtn" type="button" aria-haspopup="menu">
+        <button id="modelSelectBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelMenu">
           <span id="modelSelectName">Chintan Mini</span>
           <span class="model-sub">1.7M · on-device</span>
           <span aria-hidden="true">▾</span>
         </button>
-        <div id="modelMenu" class="dropdown hidden" role="menu">
+        <div id="modelMenu" class="dropdown hidden" role="menu" aria-label="Model menu">
           <div class="dd-head">Model · runs fully on this device</div>
           <button class="dd-item model-opt" type="button" data-preset="mini">
             <span>⚡</span>
@@ -535,8 +548,8 @@ dl.spec dd { margin: 0; font-weight: 600; }
 
       <div class="topbar-right">
         <div class="model-select">
-          <button id="modeBtn" type="button" aria-haspopup="menu"><span id="modeBtnLabel">🎯 Precise</span> ▾</button>
-          <div id="modeMenu" class="dropdown right hidden" role="menu">
+          <button id="modeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modeMenu"><span id="modeBtnLabel">🎯 Precise</span> ▾</button>
+          <div id="modeMenu" class="dropdown right hidden" role="menu" aria-label="Response mode">
             <div class="dd-head">Response mode</div>
             <button class="dd-item mode-opt" type="button" data-mode="precise">
               <span>🎯</span><span><span class="dd-title">Precise</span><div class="dd-sub">Near-greedy · most reliable answers (recommended)</div></span><span class="dd-check mode-check" data-mode="precise"></span>
@@ -573,6 +586,7 @@ dl.spec dd { margin: 0; font-weight: 600; }
             </div>
           </div>
           <div id="chatMessages"></div>
+          <div id="srStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         </div>
       </div>
 
@@ -580,13 +594,13 @@ dl.spec dd { margin: 0; font-weight: 600; }
         <div class="composer-inner">
           <div id="attachChips"></div>
           <div class="composer-row">
-            <div id="attachMenu" class="dropdown hidden" style="top:auto;bottom:calc(100% + 8px);left:0">
+            <div id="attachMenu" class="dropdown hidden" role="menu" aria-label="More options" style="top:auto;bottom:calc(100% + 8px);left:0">
               <button class="dd-item" type="button" data-act="attach-train"><span>🎓</span><span><span class="dd-title">Add text file to Training</span><div class="dd-sub">Train Chintan on a .txt / .md file</div></span></button>
               <button class="dd-item" type="button" data-act="attach-weights"><span>⬆️</span><span><span class="dd-title">Load weights file</span><div class="dd-sub">Bring back a trained model</div></span></button>
               <button class="dd-item" type="button" data-act="attach-download"><span>⬇️</span><span><span class="dd-title">Download my weights</span><div class="dd-sub">Save this model (.json)</div></span></button>
             </div>
             <form id="chatForm" class="composer">
-              <button id="attachBtn" class="icon-btn" type="button" aria-label="More options">+</button>
+              <button id="attachBtn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="attachMenu">+</button>
               <textarea id="chatInput" rows="1" placeholder="Message Chintan…" aria-label="Message Chintan"></textarea>
               <button id="stopBtn" class="send-btn stop hidden" type="button" aria-label="Stop generating">■</button>
               <button id="sendBtn" class="send-btn" type="submit" aria-label="Send">↑</button>
@@ -612,6 +626,10 @@ Chintan: Gravity is a force that pulls objects toward each other.</pre>
             <button class="btn secondary" type="button" data-sample="diary">📔 Sample: diary</button>
             <button class="btn secondary" type="button" data-sample="code">💻 Sample: code notes</button>
             <button class="btn secondary" type="button" data-sample="notes">🧪 Sample: science notes</button>
+            <button class="btn secondary" type="button" data-sample="tamil">🌺 Sample: Tamil</button>
+            <button class="btn secondary" type="button" data-sample="bengali">🌾 Sample: Bengali</button>
+            <button class="btn secondary" type="button" data-sample="marathi">🏔️ Sample: Marathi</button>
+            <button class="btn secondary" type="button" data-sample="gujarati">🪁 Sample: Gujarati</button>
             <label class="btn secondary" for="trainFileInput" style="cursor:pointer">📂 Open .txt / .md file<input id="trainFileInput" type="file" accept=".txt,.md,text/plain" hidden></label>
           </div>
           <textarea id="trainText" rows="10" placeholder="Paste or type your training text here…"></textarea>
@@ -694,10 +712,10 @@ Chintan: Gravity is a force that pulls objects toward each other.</pre>
 
           <div class="btn-row">
             <button id="trainBtn" class="btn" type="button">▶ Start training</button>
-            <button id="stopTrainBtn" class="btn secondary" type="button" disabled>Stop</button>
+            <button id="stopTrainBtn" class="btn secondary" type="button" aria-label="Stop training" disabled>Stop</button>
           </div>
           <div class="progress-track"><div id="trainProgressBar" class="progress-bar"></div></div>
-          <p id="trainProgressText">idle — press Start training</p>
+          <p id="trainProgressText" role="status" aria-live="polite">idle — press Start training</p>
           <p id="trainOverfitWarn" class="warn-note" hidden>⚠️ <b>Very low loss (&lt; 0.15):</b> the model is probably memorizing your text word-for-word. It will recall your exact lines, but may not generalize to reworded questions — add more varied text or use fewer steps.</p>
           <canvas id="lossCanvas" width="1000" height="340"></canvas>
           <div id="trainLog" class="log-box">training log will appear here…</div>
@@ -2400,6 +2418,62 @@ You: What is a list in Python?
 Chintan: A list stores many values in order inside square brackets, like marks = [80, 75, 92]. You reach items by position, starting from zero.
 `,
 
+  tamil: `என் நாட்குறிப்பு - செவ்வாய்
+காலையில் ஆறு மணிக்கு எழுந்து வேப்ப மரத்தின் அருகில் நடந்தேன். குளிர்ந்த காற்று மெதுவாக வீசியது. கிளைகளில் இரண்டு கிளிகள் அமர்ந்திருந்தன, சிறிய குட்டையில் சிட்டுக்குருவிகள் குளித்தன. வீட்டுக்கு வந்த பிறகு வெதுவெதுப்பான தண்ணீர் குடித்தேன்.
+
+பள்ளியில் கணித ஆசிரியர் தசம எண்களைக் கற்றுக்கொடுத்தார். கூட்டல் சரியாக வருகிறது, ஆனால் கழித்தலில் இன்னும் தவறு செய்கிறேன். தினமும் பத்து கணக்குகள் செய்தால் தவறுகள் குறையும் என்று ஆசிரியர் கூறினார்.
+
+மாலையில் நண்பர்களுடன் ஒரு மணி நேரம் கிரிக்கெட் விளையாடுவேன், பிறகு இருபது நிமிடம் ஆங்கில வார்த்தைகளைப் படிப்பேன்.
+
+You: தசம கழித்தலை எப்படி சரி செய்வது?
+Chintan: தினமும் பத்து சிறிய கணக்குகள் செய்யுங்கள். இட மதிப்பை கவனமாக எழுதி, தவறான கணக்குகளை மறுநாள் மீண்டும் செய்யுங்கள். சிறிது நேரம் தினமும் படிப்பது ஒரே நாளில் நீண்ட நேரம் படிப்பதை விட நல்லது.
+
+You: நாளை நான் என்ன செய்ய வேண்டும்?
+Chintan: நீல நிற தண்ணீர் பாட்டிலை எடுத்துச் செல்லுங்கள், நூலகப் புத்தகத்தை திருப்பிக் கொடுங்கள், மாலையில் கிரிக்கெட் விளையாடுங்கள்.
+`,
+
+  bengali: `আমার ডায়েরি - মঙ্গলবার
+সকাল ছয়টায় ঘুম থেকে উঠে নিম গাছের কাছে হাঁটতে গেলাম। শীতের বাতাস ঠান্ডা ছিল, সূর্য ধীরে ধীরে উঠছিল। তারের উপর দুটি টিয়া বসে ছিল, ছোট জলাশয়ে চড়ুই পাখিরা স্নান করছিল। ফিরে এসে এক গ্লাস গরম জল খেলাম।
+
+স্কুলে গণিতের শিক্ষক দশমিক সংখ্যা ভাগ শেখালেন। আজ বিষয়টি বুঝেছি, কিন্তু বিয়োগে এখনও ভুল করি। প্রতিদিন দশটি অঙ্ক অনুশীলন করলে ভুল কমবে।
+
+সন্ধ্যায় বন্ধুদের সঙ্গে এক ঘণ্টা ক্রিকেট খেলব, তারপর বিশ মিনিট ইংরেজি শব্দ মুখস্থ করব।
+
+You: দশমিক বিয়োগে ভুল কমাব কীভাবে?
+Chintan: প্রতিদিন অল্প অল্প করে অনুশীলন করুন। প্রথমে স্থানীয় মান ঠিক করে লিখুন, তারপর বিয়োগ করুন। ভুল হওয়া অঙ্কগুলো পরের দিন আবার করুন।
+
+You: আগামীকাল আমার কী করা উচিত?
+Chintan: নীল জলের বোতল সঙ্গে নিন, লাইব্রেরির বই ফেরত দিন, আর সন্ধ্যায় ক্রিকেট খেলুন।
+`,
+
+  marathi: `माझी डायरी - मंगळवार
+सकाळी सहा वाजता उठून कडुलिंबाच्या झाडाजवळ फिरायला गेलो. थंड वारा सुटला होता आणि सूर्य हळूहळू वर येत होता. तारेवर दोन पोपट बसले होते, लहान डबक्यात चिमण्या आंघोळ करत होत्या. घरी आल्यावर एक ग्लास कोमट पाणी प्यायलो.
+
+शाळेत गणिताच्या शिक्षकांनी दशांश संख्यांचा भागाकार शिकवला. आज समजला, पण वजाबाकीत अजून चुका होतात. रोज दहा गणिते सोडवली तर चुका कमी होतील.
+
+संध्याकाळी मित्रांसोबत एक तास क्रिकेट खेळेन आणि मग वीस मिनिटे इंग्रजी शब्द पाठ करेन.
+
+You: दशांश वजाबाकीत चुका कशा कमी करू?
+Chintan: रोज थोडी थोडी सराव करा. आधी स्थानिक किंमत व्यवस्थित लिहा, मग वजा करा. चुकलेली गणिते दुसऱ्या दिवशी पुन्हा सोडवा.
+
+You: उद्या मला काय करायचे आहे?
+Chintan: निळी पाण्याची बाटली सोबत घ्या, ग्रंथालयाचे पुस्तक परत करा आणि संध्याकाळी क्रिकेट खेळा.
+`,
+
+  gujarati: `મારી ડાયરી - મંગળવાર
+સવારે છ વાગ્યે ઊઠીને લીમડાના ઝાડ પાસે ચાલવા ગયો. ઠંડો પવન ધીમે ધીમે ફૂંકાતો હતો. તાર પર બે પોપટ બેઠા હતા અને નાના ખાબોચિયામાં ચકલીઓ નાહતી હતી. ઘરે આવીને એક ગ્લાસ ગરમ પાણી પીધું.
+
+શાળામાં ગણિતના શિક્ષકે દશાંશ સંખ્યાઓનો ભાગાકાર શીખવ્યો. આજે સમજાયું, પણ બાદબાકીમાં હજી ભૂલો થાય છે. દરરોજ દસ દાખલા કરવાથી ભૂલો ઘટશે.
+
+સાંજે મિત્રો સાથે એક કલાક ક્રિકેટ રમીશ અને પછી વીસ મિનિટ અંગ્રેજી શબ્દો યાદ કરીશ.
+
+You: દશાંશ બાદબાકીની ભૂલો કેવી રીતે ઘટાડવી?
+Chintan: દરરોજ થોડો થોડો અભ્યાસ કરો. પહેલાં સ્થાન કિંમત ધ્યાનથી લખો, પછી બાદબાકી કરો. ભૂલ થયેલા દાખલા બીજા દિવસે ફરી કરો.
+
+You: કાલે મારે શું કરવાનું છે?
+Chintan: વાદળી પાણીની બાટલી સાથે લો, લાઇબ્રેરીનું પુસ્તક પરત કરો અને સાંજે ક્રિકેટ રમો.
+`,
+
   notes: `Science class notes - Light and Sound
 
 Light travels in straight lines. We see objects because light from them enters our eyes.
@@ -2648,6 +2722,19 @@ function syncSettingsUI() {
   });
 }
 
+// --------------------------------------------------------- screen reader live
+// Streamed replies update the visible bubble per token; announcing every
+// token would double-speak the reply. Instead a single polite live region
+// gets throttled sentence-boundary updates and one final announcement.
+let srTimer = null;
+function srAnnounce(text, immediate = false) {
+  const el = $('srStatus');
+  if (!el) return;
+  el.textContent = '';
+  clearTimeout(srTimer);
+  srTimer = setTimeout(() => { el.textContent = text || ''; }, immediate ? 20 : 0);
+}
+
 // --------------------------------------------------------------------- toast
 function toast(msg, ms = 3200) {
   const el = $('toast');
@@ -2677,25 +2764,39 @@ function showPage(name) {
 function openSidebar() {
   const sb = $('sidebar'); if (sb) sb.classList.add('open');
   const sc = $('sidebarScrim'); if (sc) sc.classList.add('show');
+  $('menuBtn')?.setAttribute?.('aria-expanded', 'true');
 }
 function closeSidebar() {
   const sb = $('sidebar'); if (sb) sb.classList.remove('open');
   const sc = $('sidebarScrim'); if (sc) sc.classList.remove('show');
+  $('menuBtn')?.setAttribute?.('aria-expanded', 'false');
 }
 
+const DROPDOWN_PAIRS = [
+  ['modelSelectBtn', 'modelMenu'],
+  ['modeBtn', 'modeMenu'],
+  ['attachBtn', 'attachMenu'],
+];
 function closeDropdowns(exceptId = null) {
-  for (const id of ['modelMenu', 'modeMenu', 'attachMenu']) {
-    if (id !== exceptId) { const el = $(id); if (el) el.classList.add('hidden'); }
+  for (const [btnId, menuId] of DROPDOWN_PAIRS) {
+    if (menuId !== exceptId) {
+      const el = $(menuId); if (el) el.classList.add('hidden');
+      const btn = $(btnId); if (btn) btn.setAttribute?.('aria-expanded', 'false');
+    }
   }
 }
 function bindDropdown(btnId, menuId) {
   const btn = $(btnId), menu = $(menuId);
   if (!btn || !menu) return;
+  btn.setAttribute?.('aria-controls', menuId);
+  btn.setAttribute?.('aria-expanded', 'false');
+  menu.querySelectorAll?.('.dd-item').forEach((item) => item.setAttribute?.('role', 'menuitem'));
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const willOpen = menu.classList.contains('hidden');
     closeDropdowns(menuId);
     menu.classList.toggle('hidden', !willOpen);
+    btn.setAttribute?.('aria-expanded', String(willOpen));
   });
   menu.addEventListener('click', (e) => e.stopPropagation());
 }
@@ -2865,6 +2966,7 @@ function actionsEl(chatIndex, fb) {
     b.dataset.idx = String(chatIndex);
     b.textContent = icon;
     b.title = title;
+    b.setAttribute?.('aria-label', title);
     if ((act === 'up' && fb === 'up') || (act === 'down' && fb === 'down')) b.classList.add('on');
     bar.appendChild(b);
   }
@@ -3002,7 +3104,21 @@ async function streamAssistant(question) {
   bubble.innerHTML = '<span class="thinking-dots">• • •</span>';
   $('chatMessages').appendChild(wrap);
   scrollChatToBottom();
+  srAnnounce('Chintan is replying…');
 
+  // Polite sentence-boundary updates while streaming (throttled), then one
+  // complete announcement once the final reply is settled.
+  let announcedLen = 0;
+  let announcedAt = Date.now();
+  const maybeAnnounce = (t) => {
+    if (!t) return;
+    const atBoundary = /[.!?।॥\n]\s*$/.test(t);
+    if (atBoundary && t.length >= announcedLen + 24 && Date.now() - announcedAt >= 1200) {
+      srAnnounce(t);
+      announcedLen = t.length;
+      announcedAt = Date.now();
+    }
+  };
   const params = {
     temperature: Number(settings.temperature),
     topK: parseInt(settings.topK, 10),
@@ -3011,7 +3127,11 @@ async function streamAssistant(question) {
   };
   let reply = await generateRaw(buildPrompt(question), {
     ...params,
-    onText: (t) => { bubble.innerHTML = t ? renderMD(t) : '<span class="thinking-dots">• • •</span>'; scrollChatToBottom(); },
+    onText: (t) => {
+      bubble.innerHTML = t ? renderMD(t) : '<span class="thinking-dots">• • •</span>';
+      scrollChatToBottom();
+      maybeAnnounce(t);
+    },
   });
   // Anti-drift guardrail: if the reply looped/garbled, regenerate greedily.
   // Token-fragmentation (tokens per word) catches invented-word drift that
@@ -3019,9 +3139,16 @@ async function streamAssistant(question) {
   const replyWords = (reply.match(/[A-Za-z\u0900-\u097F]+/g) || []).length;
   const tokensPerWord = replyWords > 0 ? tokenizer.encode(reply).length / replyWords : 0;
   if (settings.autoRetry && isDegenerate(reply, tokensPerWord)) {
+    announcedLen = 0;
+    announcedAt = Date.now();
+    srAnnounce('Regenerating a cleaner reply…');
     reply = await generateRaw(buildPrompt(question), {
       temperature: 0.05, topK: 1, repPenalty: 1.3, maxTokens: params.maxTokens,
-      onText: (t) => { bubble.innerHTML = renderMD(t); scrollChatToBottom(); },
+      onText: (t) => {
+        bubble.innerHTML = renderMD(t);
+        scrollChatToBottom();
+        maybeAnnounce(t);
+      },
     });
     toast('That reply looked garbled — regenerated a clean one.');
     const retryWords = (reply.match(/[A-Za-z\u0900-\u097F]+/g) || []).length;
@@ -3036,6 +3163,7 @@ async function streamAssistant(question) {
   reply = reply.trim();
   bubble.classList.remove('stream-caret');
   bubble.innerHTML = renderMD(reply || '…');
+  srAnnounce(reply || 'No reply.', true);
   chat.messages.push({ role: 'assistant', text: reply });
   const idx = chat.messages.length - 1;
   wrap.dataset.idx = String(idx);
@@ -3072,8 +3200,11 @@ async function sendChat(questionText) {
 
 function setGeneratingUI(on) {
   const send = $('sendBtn'), stop = $('stopBtn');
+  const sendHadFocus = on && send && document.activeElement === send;
   if (send) { send.disabled = on; send.classList.toggle('hidden', on); }
   if (stop) stop.classList.toggle('hidden', !on);
+  // Send is hidden while generating; keep keyboard focus on the live Stop button.
+  if (sendHadFocus && stop) stop.focus?.();
 }
 
 async function regenerateLast(atIndex = null) {
@@ -3233,6 +3364,8 @@ async function runTraining() {
   $('trainBtn').disabled = true;
   $('stopTrainBtn').disabled = false;
   $('trainText').disabled = true;
+  // Keep keyboard focus on a live control: Start is disabled while training.
+  $('stopTrainBtn').focus?.();
   lossHistory = [];
   $('trainProgressBar').style.width = '0%';
   $('trainProgressText').textContent = 'starting…';
@@ -3298,6 +3431,7 @@ async function runTraining() {
     $('trainBtn').disabled = false;
     $('stopTrainBtn').disabled = true;
     $('trainText').disabled = false;
+    if (document.activeElement === $('stopTrainBtn')) $('trainBtn').focus?.();
     updateDatasetStats();
   }
 }
@@ -3577,6 +3711,7 @@ function addAttachChip(name) {
   x.type = 'button';
   x.textContent = '×';
   x.title = 'Clear training text';
+  x.setAttribute?.('aria-label', 'Clear training text');
   x.addEventListener('click', () => {
     $('trainText').value = '';
     lastTrainFileName = null;
@@ -3608,7 +3743,16 @@ function bindUI() {
   bindDropdown('attachBtn', 'attachMenu');
   if (document.addEventListener) {
     document.addEventListener('click', () => closeDropdowns());
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDropdowns(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      let openBtn = null;
+      for (const [btnId, menuId] of DROPDOWN_PAIRS) {
+        const el = $(menuId);
+        if (el && !el.classList.contains?.('hidden')) openBtn = $(btnId);
+      }
+      closeDropdowns();
+      if (openBtn) openBtn.focus?.();
+    });
   }
   document.querySelectorAll('.model-opt').forEach((btn) => {
     btn.addEventListener('click', async () => {

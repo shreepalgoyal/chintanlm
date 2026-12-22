@@ -16,7 +16,7 @@
 - **ChatGPT-style app, fully offline** — sidebar with searchable chat history (saved on-device), model & response-mode pickers, suggestion cards, streaming replies with copy/regenerate/👍👎, light+dark themes, and an attach menu for training files & weights.
 - **Five pages** — 💬 Chat · 🎓 Training Studio · 📊 Benchmarks · 📚 Docs & Learn · ⚙️ Settings (generation modes, personas, repetition penalty, chat memory, export/import).
 - **Anti-drift generation** — repetition penalty, stop-markers, clean-history rules, Precise/Balanced/Creative modes, and auto-retry of garbled replies. Multi-turn conversations are in the training data so follow-ups stay on topic.
-- **KV-cached inference** — prompt prefill + one cached single-token forward step per new token in pure JS, with logits bit-identical to the full forward pass, so streaming replies stay snappy on phones.
+- **KV-cached inference** — prompt prefill + one cached single-token forward step per new token in both JS and PyTorch twins (JS logits bit-identical to the full forward pass), so streaming replies stay snappy on phones.
 - **Train it in the browser** — paste a diary, notes, essays or code (or open a .txt file); dataset stats, hyperparameter presets (Phone/Laptop/Deep), live loss chart with ETA, then download *your* weights.
 - **Self-benchmarking** — greedy QA hit-rate, seeded arithmetic, per-domain perplexity and device speed, measured live in the browser or via `python/benchmark.py`. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **Scalable ladder** — Mini 1.7M (embedded starter) → Small 2.9M → Medium 6.6M presets in both runtimes; weights files are self-describing (config + tokenizer + persona tag) and backward compatible.
@@ -51,7 +51,7 @@ Chintan: Gravity is a force that pulls objects toward each other...
 ```bash
 cd chintanlm
 pip install -r python/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
-python3 python/make_corpus.py                    # corpus (public-domain books + original India-first instruction data)
+python3 python/make_corpus.py                    # corpus (checksum-verified public-domain books + original India-first data)
 python3 python/train.py --steps 900              # train Mini from scratch (~10 min CPU)
 python3 python/train.py --preset small --steps 900   # or scale up: small (2.9M) / medium (6.6M)
 python3 python/generate.py                       # chat in terminal
@@ -78,7 +78,7 @@ python3 python/train.py --init-from model/weights.q8.json --data my-notes.txt --
 
 Why is the whole app ~2.4 MB? 1.7M int8 weights ≈ 1.7 MB (+ base64 in HTML) + ~13 KB tokenizer + a few hundred KB of code/CSS. Float32 would be ~6.8 MB. Bigger presets scale linearly. Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-New to Transformers or teaching a class? [`docs/LEARNING_PATH.md`](docs/LEARNING_PATH.md) is a guided reading path from autograd to browser training, mapped to micrograd/nanoGPT concepts, with exercises and test commands.
+New to Transformers or teaching a class? [`docs/LEARNING_PATH.md`](docs/LEARNING_PATH.md) is a guided reading path from autograd to browser training, mapped to micrograd/nanoGPT concepts, with exercises and test commands. Prefer pictures? [`docs/VISUAL_GUIDE.md`](docs/VISUAL_GUIDE.md) traces every tensor shape end to end with diagrams.
 
 ### Sample outputs (greedy, shipped starter)
 
@@ -120,9 +120,11 @@ chintanlm/
 │   ├── weights.q8.json     ← starter pretrained weights (Mini, int8)
 │   └── tokenizer.json      ← starter tokenizer vocabulary + merges
 ├── data/corpus.txt         ← training corpus for the starter model
+├── data/sources/           ← cached Gutenberg raw files (SHA-256 verified by make_corpus.py)
 ├── docs/
 │   ├── ARCHITECTURE.md     ← algorithms, equations, scaling, weight format
 │   ├── LEARNING_PATH.md    ← student path: autograd → tokenizer → transformer → training
+│   ├── VISUAL_GUIDE.md     ← tensor-shape diagrams from embeddings to KV cache
 │   ├── TRAINING.md         ← how to train well (browser + Mac), modes & personas
 │   ├── BENCHMARKS.md       ← evaluation methodology & latest scores
 │   ├── EXTENDING.md        ← adding pages, presets, formats, roadmap hooks
@@ -132,7 +134,7 @@ chintanlm/
 ├── tests/
 │   ├── run-tests.mjs       ← gradient checks, parity, presets, scoring, training smoke
 │   ├── smoke-bundle.mjs    ← runs the built index.html headlessly (chat + training)
-│   ├── run-python-tests.py ← PyTorch twin: parity, benchmark regression, train.py flows
+│   ├── run-python-tests.py ← PyTorch twin: parity, KV cache, benchmark + corpus regressions, train.py flows
 │   └── parity-check.mjs    ← JS reference values consumed by run-python-tests.py
 └── LICENSE                 ← MIT
 ```

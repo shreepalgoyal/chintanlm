@@ -145,6 +145,132 @@ class ChintanLM(nn.Module):
         # wte is counted once (tied). wpe counts once.
         return sum(p.numel() for p in self.parameters())
 
+    # ---------------------------------------------------- KV-cache decode
+    @torch.no_grad()
+    def create_kv_cache(self, max_len: int | None = None) -> dict:
+        """Allocate per-layer K/V storage for incremental decoding.
+
+        Mirrors js/model.js createKVCache: each layer owns two float32 arrays
+        of shape [max_len, d_model], token-major, so row t holds all heads
+        concatenated for position t. max_len is clamped to context_len.
+        """
+        cfg = self.config
+        ctx = int(cfg["context_len"])
+        n = min(ctx if max_len is None else int(max_len), ctx)
+        d = int(cfg["d_model"])
+        w = self.wte.weight
+        return {
+            "max_len": n,
+            "len": 0,
+            "k": [torch.zeros(n, d, device=w.device, dtype=w.dtype) for _ in range(cfg["n_layer"])],
+            "v": [torch.zeros(n, d, device=w.device, dtype=w.dtype) for _ in range(cfg["n_layer"])],
+        }
+
+    @torch.no_grad()
+    def forward_step(self, token_id: int, cache: dict) -> torch.Tensor:
+        """Decode ONE token at position cache['len'] using cached K/V.
+
+        Returns 1D logits [vocab_size] for the next token and advances
+        cache['len']. Earlier positions are read from the cache, so attention
+        work is O(t) for this token instead of re-encoding the whole window.
+        """
+        cfg = self.config
+        C, H = cfg["d_model"], cfg["n_head"]
+        Dh = C // H
+        t = cache["len"]
+        if t >= cache["max_len"] or t >= cfg["context_len"]:
+            raise ValueError(f"forward_step: cache full at position {t} (re-prefill the window)")
+        w = self.wte.weight
+        ids = torch.tensor([[int(token_id)]], dtype=torch.long, device=w.device)
+        pos = torch.tensor([t], dtype=torch.long, device=w.device)
+        x = self.wte(ids) + self.wpe(pos).unsqueeze(0)                   # [1,1,C]
+        scale = 1.0 / math.sqrt(Dh)
+
+        for li, blk in enumerate(self.blocks):
+            h = blk.ln1(x)                                               # [1,1,C]
+            qkv = blk.attn_qkv(h).view(1, 1, 3, H, Dh)
+            q = qkv[:, :, 0].transpose(1, 2)                             # [1,H,1,Dh]
+            k = qkv[:, :, 1].transpose(1, 2)
+            v = qkv[:, :, 2].transpose(1, 2)
+            # Append this position's K/V row (heads concatenated along C).
+            cache["k"][li][t] = k.reshape(C)
+            cache["v"][li][t] = v.reshape(C)
+            # Keys/values for every cached position s <= t (no causal mask
+            # needed: we only ever attend to rows that already exist).
+            ks = cache["k"][li][:t + 1].view(t + 1, H, Dh).transpose(0, 1).unsqueeze(0)
+            vs = cache["v"][li][:t + 1].view(t + 1, H, Dh).transpose(0, 1).unsqueeze(0)
+            scores = (q @ ks.transpose(-2, -1)) * scale                  # [1,H,1,t+1]
+            attn = F.softmax(scores, dim=-1)
+            y = attn @ vs                                                # [1,H,1,Dh]
+            y = y.transpose(1, 2).contiguous().view(1, 1, C)
+            x = x + blk.attn_out(y)
+
+            x = x + blk.fc2(F.gelu(blk.fc(blk.ln2(x)), approximate="tanh"))
+
+        x = self.lnf(x)
+        logits = (x @ w.t())[0, 0]                                       # [vocab]
+        cache["len"] = t + 1
+        return logits
+
+    @torch.no_grad()
+    def prefill_cache(self, ids, cache: dict):
+        """Reset cache, feed the window ids[:-1], return logits for ids[-1].
+
+        The window is the last cache['max_len'] ids, exactly like the JS
+        prefillCache: when it slides, absolute positions restart at 0, which
+        is why a slide requires re-prefilling instead of shifting rows.
+        Returns None for an empty prompt.
+        """
+        cache["len"] = 0
+        if isinstance(ids, torch.Tensor):
+            ids = ids.reshape(-1).tolist()
+        ctx = [int(i) for i in ids]
+        n = len(ctx)
+        if n == 0:
+            return None
+        if n > cache["max_len"]:
+            ctx = ctx[n - cache["max_len"]:]
+        for tid in ctx[:-1]:
+            self.forward_step(tid, cache)
+        return self.forward_step(ctx[-1], cache)
+
+    @torch.no_grad()
+    def generate_cached(self, prompt_ids, max_new_tokens: int, *, temperature: float = 0.0,
+                        stop_tokens=None) -> list[int]:
+        """Generate tokens using the KV cache (greedy when temperature <= 0.01).
+
+        Mirrors js/model.js generate: one forward_step per new token while the
+        window is unchanged, re-prefilling only when the context window slides.
+        stop_tokens, if given, ends generation once produced at the tail and is
+        removed from the returned ids.
+        """
+        ctx_max = int(self.config["context_len"])
+        if isinstance(prompt_ids, torch.Tensor):
+            prompt_ids = prompt_ids.reshape(-1).tolist()
+        ids = [int(i) for i in prompt_ids]
+        stop = [int(i) for i in stop_tokens] if stop_tokens else None
+        out: list[int] = []
+        cache = None
+        for _ in range(int(max_new_tokens)):
+            if cache is None or cache["len"] != min(len(ids), ctx_max) - 1:
+                cache = self.create_kv_cache(ctx_max)
+                logits = self.prefill_cache(ids, cache)
+            else:
+                logits = self.forward_step(ids[-1], cache)
+            if logits is None:
+                break
+            if temperature <= 0.01:
+                nxt = int(torch.argmax(logits))
+            else:
+                probs = torch.softmax(logits / float(temperature), dim=-1)
+                nxt = int(torch.multinomial(probs, 1).item())
+            out.append(nxt)
+            ids.append(nxt)
+            if stop and len(out) >= len(stop) and out[-len(stop):] == stop:
+                out = out[:-len(stop)]
+                break
+        return out
+
     # ------------------------------------------------------------ export
     def named_tensors(self):
         """Yield (js_name, tensor shaped for JS) in export convention."""

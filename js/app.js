@@ -115,6 +115,19 @@ function syncSettingsUI() {
   });
 }
 
+// --------------------------------------------------------- screen reader live
+// Streamed replies update the visible bubble per token; announcing every
+// token would double-speak the reply. Instead a single polite live region
+// gets throttled sentence-boundary updates and one final announcement.
+let srTimer = null;
+function srAnnounce(text, immediate = false) {
+  const el = $('srStatus');
+  if (!el) return;
+  el.textContent = '';
+  clearTimeout(srTimer);
+  srTimer = setTimeout(() => { el.textContent = text || ''; }, immediate ? 20 : 0);
+}
+
 // --------------------------------------------------------------------- toast
 function toast(msg, ms = 3200) {
   const el = $('toast');
@@ -144,25 +157,39 @@ function showPage(name) {
 function openSidebar() {
   const sb = $('sidebar'); if (sb) sb.classList.add('open');
   const sc = $('sidebarScrim'); if (sc) sc.classList.add('show');
+  $('menuBtn')?.setAttribute?.('aria-expanded', 'true');
 }
 function closeSidebar() {
   const sb = $('sidebar'); if (sb) sb.classList.remove('open');
   const sc = $('sidebarScrim'); if (sc) sc.classList.remove('show');
+  $('menuBtn')?.setAttribute?.('aria-expanded', 'false');
 }
 
+const DROPDOWN_PAIRS = [
+  ['modelSelectBtn', 'modelMenu'],
+  ['modeBtn', 'modeMenu'],
+  ['attachBtn', 'attachMenu'],
+];
 function closeDropdowns(exceptId = null) {
-  for (const id of ['modelMenu', 'modeMenu', 'attachMenu']) {
-    if (id !== exceptId) { const el = $(id); if (el) el.classList.add('hidden'); }
+  for (const [btnId, menuId] of DROPDOWN_PAIRS) {
+    if (menuId !== exceptId) {
+      const el = $(menuId); if (el) el.classList.add('hidden');
+      const btn = $(btnId); if (btn) btn.setAttribute?.('aria-expanded', 'false');
+    }
   }
 }
 function bindDropdown(btnId, menuId) {
   const btn = $(btnId), menu = $(menuId);
   if (!btn || !menu) return;
+  btn.setAttribute?.('aria-controls', menuId);
+  btn.setAttribute?.('aria-expanded', 'false');
+  menu.querySelectorAll?.('.dd-item').forEach((item) => item.setAttribute?.('role', 'menuitem'));
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const willOpen = menu.classList.contains('hidden');
     closeDropdowns(menuId);
     menu.classList.toggle('hidden', !willOpen);
+    btn.setAttribute?.('aria-expanded', String(willOpen));
   });
   menu.addEventListener('click', (e) => e.stopPropagation());
 }
@@ -332,6 +359,7 @@ function actionsEl(chatIndex, fb) {
     b.dataset.idx = String(chatIndex);
     b.textContent = icon;
     b.title = title;
+    b.setAttribute?.('aria-label', title);
     if ((act === 'up' && fb === 'up') || (act === 'down' && fb === 'down')) b.classList.add('on');
     bar.appendChild(b);
   }
@@ -469,7 +497,21 @@ async function streamAssistant(question) {
   bubble.innerHTML = '<span class="thinking-dots">• • •</span>';
   $('chatMessages').appendChild(wrap);
   scrollChatToBottom();
+  srAnnounce('Chintan is replying…');
 
+  // Polite sentence-boundary updates while streaming (throttled), then one
+  // complete announcement once the final reply is settled.
+  let announcedLen = 0;
+  let announcedAt = Date.now();
+  const maybeAnnounce = (t) => {
+    if (!t) return;
+    const atBoundary = /[.!?।॥\n]\s*$/.test(t);
+    if (atBoundary && t.length >= announcedLen + 24 && Date.now() - announcedAt >= 1200) {
+      srAnnounce(t);
+      announcedLen = t.length;
+      announcedAt = Date.now();
+    }
+  };
   const params = {
     temperature: Number(settings.temperature),
     topK: parseInt(settings.topK, 10),
@@ -478,7 +520,11 @@ async function streamAssistant(question) {
   };
   let reply = await generateRaw(buildPrompt(question), {
     ...params,
-    onText: (t) => { bubble.innerHTML = t ? renderMD(t) : '<span class="thinking-dots">• • •</span>'; scrollChatToBottom(); },
+    onText: (t) => {
+      bubble.innerHTML = t ? renderMD(t) : '<span class="thinking-dots">• • •</span>';
+      scrollChatToBottom();
+      maybeAnnounce(t);
+    },
   });
   // Anti-drift guardrail: if the reply looped/garbled, regenerate greedily.
   // Token-fragmentation (tokens per word) catches invented-word drift that
@@ -486,9 +532,16 @@ async function streamAssistant(question) {
   const replyWords = (reply.match(/[A-Za-z\u0900-\u097F]+/g) || []).length;
   const tokensPerWord = replyWords > 0 ? tokenizer.encode(reply).length / replyWords : 0;
   if (settings.autoRetry && isDegenerate(reply, tokensPerWord)) {
+    announcedLen = 0;
+    announcedAt = Date.now();
+    srAnnounce('Regenerating a cleaner reply…');
     reply = await generateRaw(buildPrompt(question), {
       temperature: 0.05, topK: 1, repPenalty: 1.3, maxTokens: params.maxTokens,
-      onText: (t) => { bubble.innerHTML = renderMD(t); scrollChatToBottom(); },
+      onText: (t) => {
+        bubble.innerHTML = renderMD(t);
+        scrollChatToBottom();
+        maybeAnnounce(t);
+      },
     });
     toast('That reply looked garbled — regenerated a clean one.');
     const retryWords = (reply.match(/[A-Za-z\u0900-\u097F]+/g) || []).length;
@@ -503,6 +556,7 @@ async function streamAssistant(question) {
   reply = reply.trim();
   bubble.classList.remove('stream-caret');
   bubble.innerHTML = renderMD(reply || '…');
+  srAnnounce(reply || 'No reply.', true);
   chat.messages.push({ role: 'assistant', text: reply });
   const idx = chat.messages.length - 1;
   wrap.dataset.idx = String(idx);
@@ -539,8 +593,11 @@ async function sendChat(questionText) {
 
 function setGeneratingUI(on) {
   const send = $('sendBtn'), stop = $('stopBtn');
+  const sendHadFocus = on && send && document.activeElement === send;
   if (send) { send.disabled = on; send.classList.toggle('hidden', on); }
   if (stop) stop.classList.toggle('hidden', !on);
+  // Send is hidden while generating; keep keyboard focus on the live Stop button.
+  if (sendHadFocus && stop) stop.focus?.();
 }
 
 async function regenerateLast(atIndex = null) {
@@ -700,6 +757,8 @@ async function runTraining() {
   $('trainBtn').disabled = true;
   $('stopTrainBtn').disabled = false;
   $('trainText').disabled = true;
+  // Keep keyboard focus on a live control: Start is disabled while training.
+  $('stopTrainBtn').focus?.();
   lossHistory = [];
   $('trainProgressBar').style.width = '0%';
   $('trainProgressText').textContent = 'starting…';
@@ -765,6 +824,7 @@ async function runTraining() {
     $('trainBtn').disabled = false;
     $('stopTrainBtn').disabled = true;
     $('trainText').disabled = false;
+    if (document.activeElement === $('stopTrainBtn')) $('trainBtn').focus?.();
     updateDatasetStats();
   }
 }
@@ -1044,6 +1104,7 @@ function addAttachChip(name) {
   x.type = 'button';
   x.textContent = '×';
   x.title = 'Clear training text';
+  x.setAttribute?.('aria-label', 'Clear training text');
   x.addEventListener('click', () => {
     $('trainText').value = '';
     lastTrainFileName = null;
@@ -1075,7 +1136,16 @@ function bindUI() {
   bindDropdown('attachBtn', 'attachMenu');
   if (document.addEventListener) {
     document.addEventListener('click', () => closeDropdowns());
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDropdowns(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      let openBtn = null;
+      for (const [btnId, menuId] of DROPDOWN_PAIRS) {
+        const el = $(menuId);
+        if (el && !el.classList.contains?.('hidden')) openBtn = $(btnId);
+      }
+      closeDropdowns();
+      if (openBtn) openBtn.focus?.();
+    });
   }
   document.querySelectorAll('.model-opt').forEach((btn) => {
     btn.addEventListener('click', async () => {

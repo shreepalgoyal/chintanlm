@@ -33,15 +33,16 @@ node tests/smoke-bundle.mjs            # headless run of the built index.html
 python3 tools/build_browser.py         # rebuild single-file app (--check to verify only)
 python3 tests/run-python-tests.py      # PyTorch twin suite (parity + regressions)
 python3 -m http.server 8000            # serve locally -> http://localhost:8000
-python3 python/make_corpus.py --offline   # rebuild corpus without downloads
+python3 python/make_corpus.py --offline --check   # rebuild corpus from cached verified sources and compare
 python3 python/train.py --steps 50     # quick training sanity run
 ```
 
 ## Ideas welcome
 
-Python-side KV cache, WebGPU training path, RoPE/long-context variant,
-additional language corpora, better browser UX (streaming charts, per-mode
-presets), and logit-level (not just greedy-token) Python↔JS parity in CI.
+WebGPU training path, prefix-cache reuse across chat turns, RoPE/long-context
+variant, additional language corpora, better browser UX (streaming charts,
+per-mode presets), and logit-level (not just greedy-token) Python↔JS parity
+in CI.
 
 ## Style
 

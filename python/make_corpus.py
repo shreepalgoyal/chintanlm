@@ -11,31 +11,90 @@ Indian-context topics (chai, exams, Hinglish chat) and more. The
 instruction block is repeated (shuffled differently each time) so the tiny
 model actually learns the chat format instead of only book prose.
 
+Gutenberg raw files are cached in data/sources/ and every copy (fresh
+download or cache) is verified against the SHA-256 pinned in BOOKS before use.
+The pinned checksum of the generated starter corpus is CORPUS_SHA256.
+
 Usage:
-    python3 python/make_corpus.py            # downloads + writes data/corpus.txt
-    python3 python/make_corpus.py --offline  # only the built-in dataset
+    python3 python/make_corpus.py                 # use cached sources or download + write data/corpus.txt
+    python3 python/make_corpus.py --offline       # rebuild from data/sources/ with no network access
+    python3 python/make_corpus.py --offline --check   # verify data/corpus.txt matches a rebuild
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import random
 import re
+import sys
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "corpus.txt"
+CACHE_DIR = ROOT / "data" / "sources"
 
+# (url, max_chars, title, sha256 of the raw downloaded bytes)
 BOOKS = [
-    ("https://www.gutenberg.org/files/11/11-0.txt", None, "Alice's Adventures in Wonderland"),
-    ("https://www.gutenberg.org/files/1661/1661-0.txt", 340_000, "The Adventures of Sherlock Holmes (excerpt)"),
+    (
+        "https://www.gutenberg.org/files/11/11-0.txt",
+        None,
+        "Alice's Adventures in Wonderland",
+        "a3a27f8edbf7fcd9b8ba8435494440e24952deaa3e2f2d65192d4cb7ca403754",
+    ),
+    (
+        "https://www.gutenberg.org/files/1661/1661-0.txt",
+        340_000,
+        "The Adventures of Sherlock Holmes (excerpt)",
+        "b9c105a5c0cf9fcb37c7d0211658851ed56074519c9455d15e20f04c0c5a3174",
+    ),
 ]
 
+# SHA-256 of data/corpus.txt (UTF-8 bytes) produced with repeats=8.
+CORPUS_SHA256 = "6865f73ec20370f7a713df400892546856550229c7e487aca8ea28107d3de9b8"
 
-def fetch(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "ChintanLM-corpus/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        text = r.read().decode("utf-8", errors="replace")
+
+class CorpusError(RuntimeError):
+    """A source or corpus reproducibility check failed (reported without traceback)."""
+
+
+def cache_path(url: str, cache_dir: Path = CACHE_DIR) -> Path:
+    """Where the raw bytes for a source URL are cached: data/sources/<file>."""
+    return cache_dir / url.rsplit("/", 1)[-1]
+
+
+def verify_source(raw: bytes, title: str, expected_sha256: str, where: str) -> None:
+    got = hashlib.sha256(raw).hexdigest()
+    if got != expected_sha256:
+        raise CorpusError(
+            f"SHA-256 mismatch for {title} ({where}):\n"
+            f"  expected {expected_sha256}\n"
+            f"  got      {got}\n"
+            "The source changed or the file is corrupted. Delete the cached file to "
+            "re-download it, or update the checksum in BOOKS if the new source is trusted."
+        )
+
+
+def fetch(url: str, *, title: str = "", expected_sha256: str | None = None,
+          cache_dir: Path = CACHE_DIR, offline: bool = False) -> str:
+    path = cache_path(url, cache_dir)
+    where = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+    if path.exists():
+        raw = path.read_bytes()
+        verify_source(raw, title or url, expected_sha256, f"cached {where}")
+    elif offline:
+        raise CorpusError(
+            f"offline rebuild needs cached source {where} ({title or url}), but it is missing.\n"
+            "Run without --offline once to download and verify it, or restore the file from git."
+        )
+    else:
+        req = urllib.request.Request(url, headers={"User-Agent": "ChintanLM-corpus/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+        verify_source(raw, title or url, expected_sha256, url)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    text = raw.decode("utf-8", errors="replace")
     # Strip Project Gutenberg header/footer.
     m = re.search(r"\*\*\* START OF.*?\*\*\*", text, flags=re.S)
     if m:
@@ -447,21 +506,25 @@ PLAIN_TEXTS = [
 ]
 
 
-def build_corpus(download: bool = True, repeats: int = 8) -> str:
+def build_corpus(download: bool = True, repeats: int = 8, *,
+                 offline: bool = False, cache_dir: Path = CACHE_DIR) -> str:
     rng = random.Random(42)
     chunks: list[str] = [FACT_PARAGRAPHS.strip() + "\n"]
     for q, a in PLAIN_TEXTS:
         chunks.append(qa(q, a))
 
-    if download:
-        for url, max_chars, title in BOOKS:
+    if download or offline:
+        for url, max_chars, title, expected_sha256 in BOOKS:
             try:
-                text = fetch(url)
+                text = fetch(url, title=title, expected_sha256=expected_sha256,
+                             cache_dir=cache_dir, offline=offline)
                 if max_chars:
                     text = text[:max_chars]
                 chunks.append(f"\n{title}\n\n{text}\n")
-                print(f"downloaded: {title} ({len(text):,} chars)")
-            except Exception as e:  # keep going with built-in data
+                print(f"books: {title} ({len(text):,} chars)")
+            except CorpusError:
+                raise
+            except Exception as e:  # network hiccup: keep going with built-in data
                 print(f"warning: could not download {title}: {e}")
 
     for i in range(repeats):
@@ -472,14 +535,42 @@ def build_corpus(download: bool = True, repeats: int = 8) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--offline", action="store_true", help="skip book downloads")
+    ap.add_argument("--offline", action="store_true",
+                    help="rebuild from cached checksum-verified sources in data/sources/ (no network)")
+    ap.add_argument("--check", action="store_true",
+                    help="compare the rebuild with data/corpus.txt instead of writing it")
     ap.add_argument("--repeats", type=int, default=8, help="instruction block repeats")
     args = ap.parse_args()
 
+    try:
+        corpus = build_corpus(download=not args.offline, repeats=args.repeats, offline=args.offline)
+    except CorpusError as e:
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    data = corpus.encode("utf-8")
+    digest = hashlib.sha256(data).hexdigest()
+
+    if args.check:
+        current = OUT.read_bytes() if OUT.exists() else b""
+        if data == current:
+            print(f"OK: {OUT.relative_to(ROOT)} matches rebuild (sha256 {digest})")
+            return
+        print(
+            f"error: rebuild does not match {OUT.relative_to(ROOT)}\n"
+            f"  rebuilt  sha256 {digest} ({len(data):,} bytes)\n"
+            f"  on disk  sha256 {hashlib.sha256(current).hexdigest()} ({len(current):,} bytes)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    corpus = build_corpus(download=not args.offline, repeats=args.repeats)
-    OUT.write_text(corpus, encoding="utf-8")
-    print(f"wrote {OUT}  ({len(corpus):,} chars, ~{len(corpus)//1000}k)")
+    OUT.write_bytes(data)
+    print(f"wrote {OUT}  ({len(corpus):,} chars, {len(data):,} bytes)")
+    print(f"corpus sha256: {digest}")
+    if args.repeats == 8 and digest != CORPUS_SHA256:
+        print(f"warning: corpus differs from the pinned starter corpus (sha256 {CORPUS_SHA256})",
+              file=sys.stderr)
 
 
 if __name__ == "__main__":

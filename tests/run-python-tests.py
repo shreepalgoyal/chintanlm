@@ -8,13 +8,16 @@ Runs without pytest:
 
 Covers: tokenizer roundtrip + pinned ids, from_q8 preset loading and mismatch
 errors, legacy Spark persona fallback, JS<->Python tokenizer + greedy
-full-model parity (via node tests/parity-check.mjs; skipped if node is
-missing), shipped-model benchmark regression vs docs/BENCHMARKS.md,
-estimate_loss window averaging, train.py --init-from architecture adoption,
-conflicting-flag errors and the tiny-corpus guard.
+full-model and KV-cache parity (via node tests/parity-check.mjs; skipped if
+node is missing), cached-vs-forward logits and context-slide parity,
+shipped-model benchmark regression vs docs/BENCHMARKS.md, corpus
+reproducibility against data/sources/ + pinned SHA-256s, estimate_loss window
+averaging, train.py --init-from architecture adoption, conflicting-flag
+errors and the tiny-corpus guard.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import shutil
@@ -28,6 +31,9 @@ sys.path.insert(0, str(ROOT / "python"))
 
 import torch  # noqa: E402
 
+from make_corpus import (  # noqa: E402
+    BOOKS, CACHE_DIR, CORPUS_SHA256, CorpusError, build_corpus, cache_path, fetch,
+)
 from model import ChintanLM, assistant_name_for, preset_config  # noqa: E402
 from tokenizer import ByteBPE  # noqa: E402
 from train import estimate_loss, get_batch  # noqa: E402
@@ -126,8 +132,69 @@ try:
                     ok = False
                     print("   mismatch:", item["prompt"].replace("\n", "\\n"), got, "!=", item["ids"])
             check("JS/Python greedy full-model parity (2 prompts x 16 tokens)", ok)
+
+            # The JS fixture runs the KV-cache path; Python's cached generator
+            # must pick token-identical ids.
+            ok_cached = True
+            for item in fx["greedy"]:
+                got = shipped.generate_cached(tok.encode(item["prompt"]), len(item["ids"]),
+                                              temperature=0.0)
+                if got != item["ids"]:
+                    ok_cached = False
+                    print("   cached mismatch:", item["prompt"].replace("\n", "\\n"), got, "!=", item["ids"])
+            check("JS/Python greedy KV-cache parity (2 prompts x 16 tokens)", ok_cached)
     else:
         print("SKIP  JS/Python parity (node not found)")
+
+    # --- Python KV cache: logits parity + greedy parity across a slide ---
+    probe_ids = tok.encode("You: What is gravity?\nChintan:")
+    cache_len = shipped.config["context_len"]
+    with torch.no_grad():
+        full_logits = shipped(torch.tensor([probe_ids], dtype=torch.long))[0]
+        cache = shipped.create_kv_cache(cache_len)
+        max_diff = 0.0
+        for pos, tid in enumerate(probe_ids):
+            row = shipped.forward_step(tid, cache)
+            max_diff = max(max_diff, (row - full_logits[pos]).abs().max().item())
+    check("KV cache forward_step logits match forward()",
+          max_diff < 1e-4 and cache["len"] == len(probe_ids),
+          f"(maxDiff={max_diff:.2e}, {cache['len']} positions)")
+
+    cache2 = shipped.create_kv_cache(cache_len)
+    with torch.no_grad():
+        prefill_logits = shipped.prefill_cache(probe_ids, cache2)
+        prefill_diff = (prefill_logits - full_logits[-1]).abs().max().item()
+    check("KV cache prefill_cache matches forward() last row",
+          prefill_diff < 1e-4 and cache2["len"] == len(probe_ids),
+          f"(maxDiff={prefill_diff:.2e})")
+
+    torch.manual_seed(7)
+    slide = ChintanLM({"vocab_size": 48, "d_model": 24, "n_layer": 2, "n_head": 3,
+                       "context_len": 16, "mlp_ratio": 2, "ln_eps": 1e-5})
+    slide.eval()
+    prompt = [1, 5, 9, 3, 7, 2, 8, 4, 6, 0, 11, 13]   # 12 tokens into ctx 16 → slides
+    full_ids = list(prompt)
+    full_out = []
+    with torch.no_grad():
+        for _ in range(24):
+            x = torch.tensor([full_ids[-16:]], dtype=torch.long)
+            nxt = int(torch.argmax(slide(x)[0, -1]))
+            full_out.append(nxt)
+            full_ids.append(nxt)
+    cached_out = slide.generate_cached(prompt, 24, temperature=0.0)
+    check("generate_cached greedy parity across context-window slide (24 tokens)",
+          cached_out == full_out, f"({len(cached_out)} tokens)")
+
+    full_cache = slide.create_kv_cache(4)
+    full_err = None
+    try:
+        with torch.no_grad():
+            for _ in range(5):
+                slide.forward_step(1, full_cache)
+    except ValueError as e:
+        full_err = str(e)
+    check("forward_step rejects a full cache with a clear error",
+          full_err is not None and "re-prefill" in full_err, f"({full_err})")
 
     # --- benchmark regression vs docs/BENCHMARKS.md ----------------------
     bench_json = tmp / "bench.json"
@@ -222,6 +289,62 @@ try:
     check("generate.py CLI loads non-mini weights",
           res.returncode == 0 and "2,866,176 params" in res.stdout,
           f"(exit={res.returncode})" + ("" if res.returncode == 0 else " " + res.stderr.strip()[-200:]))
+
+    # --- corpus reproducibility (data/sources/ cache + pinned checksums) --
+    sources_ok = True
+    for url, _max_chars, title, expected in BOOKS:
+        p = cache_path(url)
+        raw = p.read_bytes() if p.exists() else b""
+        if hashlib.sha256(raw).hexdigest() != expected:
+            sources_ok = False
+            print("   source mismatch:", title)
+    check("cached Gutenberg sources match pinned SHA-256", sources_ok)
+
+    corpus_text = build_corpus(download=False, repeats=8, offline=True)
+    corpus_bytes = corpus_text.encode("utf-8")
+    on_disk = (ROOT / "data" / "corpus.txt").read_bytes()
+    corpus_digest = hashlib.sha256(corpus_bytes).hexdigest()
+    check("offline rebuild from cached sources is byte-identical to data/corpus.txt",
+          corpus_bytes == on_disk and corpus_digest == CORPUS_SHA256,
+          f"(sha256 {corpus_digest[:12]}…, {len(corpus_bytes):,} bytes)")
+
+    res = run_py("make_corpus.py", "--offline", "--check")
+    check("make_corpus.py --offline --check verifies data/corpus.txt",
+          res.returncode == 0 and "matches rebuild" in res.stdout,
+          f"(exit={res.returncode})" + ("" if res.returncode == 0 else " " + res.stderr.strip()[-200:]))
+
+    mismatch_err = None
+    try:
+        fetch(BOOKS[0][0], title=BOOKS[0][2], expected_sha256="0" * 64,
+              cache_dir=CACHE_DIR, offline=True)
+    except CorpusError as e:
+        mismatch_err = str(e)
+    check("checksum mismatch raises a clear CorpusError",
+          mismatch_err is not None and "SHA-256 mismatch" in mismatch_err
+          and "expected" in mismatch_err)
+
+    missing_err = None
+    try:
+        fetch(BOOKS[0][0], title=BOOKS[0][2], expected_sha256=BOOKS[0][3],
+              cache_dir=tmp / "no-cache", offline=True)
+    except CorpusError as e:
+        missing_err = str(e)
+    check("offline build with missing cache raises a clear CorpusError",
+          missing_err is not None and "missing" in missing_err and "offline" in missing_err)
+
+    code = (
+        f"import sys; sys.path.insert(0, {str(ROOT / 'python')!r});"
+        "import make_corpus as mc;"
+        "mc.BOOKS = [(mc.BOOKS[0][0], None, mc.BOOKS[0][2], '0' * 64)];"
+        "sys.argv = ['make_corpus.py', '--offline'];"
+        "mc.main()"
+    )
+    res = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
+                         capture_output=True, text=True, timeout=120)
+    check("make_corpus.py checksum mismatch exits cleanly (no traceback)",
+          res.returncode == 1 and "Traceback" not in res.stderr
+          and "error: SHA-256 mismatch" in res.stderr,
+          f"(exit={res.returncode})")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

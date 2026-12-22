@@ -11,8 +11,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import torch
-
 from model import ChintanLM, assistant_name_for
 from tokenizer import ByteBPE
 
@@ -40,19 +38,9 @@ def main() -> None:
     print(f"ChintanLM loaded ({model.num_params():,} params). Type 'quit' to exit.\n")
 
     def generate(prompt_ids, max_new):
-        x = torch.tensor([prompt_ids], dtype=torch.long)
         stop = tokenizer.encode("\nYou:")
-        out = []
-        with torch.no_grad():
-            for _ in range(max_new):
-                logits = model(x[:, -model.config["context_len"]:])
-                probs = torch.softmax(logits[0, -1] / args.temperature, dim=-1)
-                nxt = torch.multinomial(probs, 1).item()
-                out.append(nxt)
-                x = torch.cat([x, torch.tensor([[nxt]])], dim=1)
-                if out[-len(stop):] == stop:
-                    out = out[:-len(stop)]
-                    break
+        out = model.generate_cached(prompt_ids, max_new, temperature=args.temperature,
+                                    stop_tokens=stop)
         return tokenizer.decode(out)
 
     if args.prompt:

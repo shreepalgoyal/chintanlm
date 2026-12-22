@@ -50,11 +50,11 @@ Modes (`MODES` in `js/app.js`) are temperature/top-K/repetition-penalty/max-toke
 
 ## Training improvements roadmap (hooks already in place)
 
-- **Python KV cache** — the JS decoder already caches K/V per layer (`createKVCache` / `forwardStep` / `prefillCache` in `js/model.js`); mirror it in `python/model.py` and extend `tests/run-python-tests.py` with a cached-vs-forward logits check.
+- **Prefix-cache reuse across turns** — both twins already cache K/V per layer while generating (`createKVCache` / `forwardStep` / `prefillCache` in `js/model.js`; `create_kv_cache` / `forward_step` / `prefill_cache` in `python/model.py`). Reusing the unchanged chat-prefix cache between turns instead of re-prefilling the whole prompt is the next latency win.
 - **WebGPU** — tensor ops in `js/tensor.js` are isolated; a GPU matmul backend can slot behind `matmul()` with the same semantics.
 - **LoRA-style adapters** — train.js optimizer operates on `model.paramList`; adapters would be extra low-rank matrices added to frozen weights.
 - **Streaming evaluation** — `js/benchmarks.js` suites are pure functions over a `(prompt, opts) => reply` generator; swap in any model/backend.
 
 ## Keeping twins in sync (hard rule)
 
-Tokenizer algorithm, architecture equations, preset table, arithmetic-case LCG and benchmark cases exist in JS and Python. `node tests/run-tests.mjs` pins gradient correctness, tokenizer parity (via shipped files), preset counts and scoring determinism. `python3 tests/run-python-tests.py` pins cross-language tokenizer + greedy full-model parity, benchmark numbers vs `docs/BENCHMARKS.md`, and the `train.py` flows. Run both (plus `python3 tools/build_browser.py --check`) after touching either side — CI does the same on every push.
+Tokenizer algorithm, architecture equations, preset table, arithmetic-case LCG and benchmark cases exist in JS and Python. `node tests/run-tests.mjs` pins gradient correctness, tokenizer parity (via shipped files), preset counts and scoring determinism. `python3 tests/run-python-tests.py` pins cross-language tokenizer + greedy full-model and KV-cache parity, cached-vs-forward logits, benchmark numbers vs `docs/BENCHMARKS.md`, corpus reproducibility (`--offline --check` against `data/sources/`), and the `train.py` flows. Run both (plus `python3 tools/build_browser.py --check`) after touching either side — CI does the same on every push.

@@ -101,16 +101,8 @@ def main() -> None:
     stop = tokenizer.encode("\nYou:")
 
     def greedy(prompt, max_tokens):
-        x = torch.tensor([tokenizer.encode(prompt)], dtype=torch.long)
-        out = []
-        with torch.no_grad():
-            for _ in range(max_tokens):
-                nxt = int(torch.argmax(model(x[:, -model.config["context_len"]:])[0, -1]))
-                out.append(nxt)
-                x = torch.cat([x, torch.tensor([[nxt]])], dim=1)
-                if out[-len(stop):] == stop:
-                    out = out[:-len(stop)]
-                    break
+        out = model.generate_cached(tokenizer.encode(prompt), max_tokens, temperature=0.0,
+                                    stop_tokens=stop)
         text = tokenizer.decode(out)
         for marker in ("\nYou:", f"\n{assistant}:"):
             at = text.find(marker)

@@ -64,15 +64,15 @@
   <!-- ================================= MAIN ================================= -->
   <main id="main">
     <header id="topbar">
-      <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open sidebar">☰</button>
+      <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open sidebar" aria-expanded="false" aria-controls="sidebar">☰</button>
 
       <div class="model-select">
-        <button id="modelSelectBtn" type="button" aria-haspopup="menu">
+        <button id="modelSelectBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modelMenu">
           <span id="modelSelectName">Chintan Mini</span>
           <span class="model-sub">1.7M · on-device</span>
           <span aria-hidden="true">▾</span>
         </button>
-        <div id="modelMenu" class="dropdown hidden" role="menu">
+        <div id="modelMenu" class="dropdown hidden" role="menu" aria-label="Model menu">
           <div class="dd-head">Model · runs fully on this device</div>
           <button class="dd-item model-opt" type="button" data-preset="mini">
             <span>⚡</span>
@@ -99,8 +99,8 @@
 
       <div class="topbar-right">
         <div class="model-select">
-          <button id="modeBtn" type="button" aria-haspopup="menu"><span id="modeBtnLabel">🎯 Precise</span> ▾</button>
-          <div id="modeMenu" class="dropdown right hidden" role="menu">
+          <button id="modeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modeMenu"><span id="modeBtnLabel">🎯 Precise</span> ▾</button>
+          <div id="modeMenu" class="dropdown right hidden" role="menu" aria-label="Response mode">
             <div class="dd-head">Response mode</div>
             <button class="dd-item mode-opt" type="button" data-mode="precise">
               <span>🎯</span><span><span class="dd-title">Precise</span><div class="dd-sub">Near-greedy · most reliable answers (recommended)</div></span><span class="dd-check mode-check" data-mode="precise"></span>
@@ -137,6 +137,7 @@
             </div>
           </div>
           <div id="chatMessages"></div>
+          <div id="srStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         </div>
       </div>
 
@@ -144,13 +145,13 @@
         <div class="composer-inner">
           <div id="attachChips"></div>
           <div class="composer-row">
-            <div id="attachMenu" class="dropdown hidden" style="top:auto;bottom:calc(100% + 8px);left:0">
+            <div id="attachMenu" class="dropdown hidden" role="menu" aria-label="More options" style="top:auto;bottom:calc(100% + 8px);left:0">
               <button class="dd-item" type="button" data-act="attach-train"><span>🎓</span><span><span class="dd-title">Add text file to Training</span><div class="dd-sub">Train Chintan on a .txt / .md file</div></span></button>
               <button class="dd-item" type="button" data-act="attach-weights"><span>⬆️</span><span><span class="dd-title">Load weights file</span><div class="dd-sub">Bring back a trained model</div></span></button>
               <button class="dd-item" type="button" data-act="attach-download"><span>⬇️</span><span><span class="dd-title">Download my weights</span><div class="dd-sub">Save this model (.json)</div></span></button>
             </div>
             <form id="chatForm" class="composer">
-              <button id="attachBtn" class="icon-btn" type="button" aria-label="More options">+</button>
+              <button id="attachBtn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="attachMenu">+</button>
               <textarea id="chatInput" rows="1" placeholder="Message Chintan…" aria-label="Message Chintan"></textarea>
               <button id="stopBtn" class="send-btn stop hidden" type="button" aria-label="Stop generating">■</button>
               <button id="sendBtn" class="send-btn" type="submit" aria-label="Send">↑</button>
@@ -176,6 +177,10 @@ Chintan: Gravity is a force that pulls objects toward each other.</pre>
             <button class="btn secondary" type="button" data-sample="diary">📔 Sample: diary</button>
             <button class="btn secondary" type="button" data-sample="code">💻 Sample: code notes</button>
             <button class="btn secondary" type="button" data-sample="notes">🧪 Sample: science notes</button>
+            <button class="btn secondary" type="button" data-sample="tamil">🌺 Sample: Tamil</button>
+            <button class="btn secondary" type="button" data-sample="bengali">🌾 Sample: Bengali</button>
+            <button class="btn secondary" type="button" data-sample="marathi">🏔️ Sample: Marathi</button>
+            <button class="btn secondary" type="button" data-sample="gujarati">🪁 Sample: Gujarati</button>
             <label class="btn secondary" for="trainFileInput" style="cursor:pointer">📂 Open .txt / .md file<input id="trainFileInput" type="file" accept=".txt,.md,text/plain" hidden></label>
           </div>
           <textarea id="trainText" rows="10" placeholder="Paste or type your training text here…"></textarea>
@@ -258,10 +263,10 @@ Chintan: Gravity is a force that pulls objects toward each other.</pre>
 
           <div class="btn-row">
             <button id="trainBtn" class="btn" type="button">▶ Start training</button>
-            <button id="stopTrainBtn" class="btn secondary" type="button" disabled>Stop</button>
+            <button id="stopTrainBtn" class="btn secondary" type="button" aria-label="Stop training" disabled>Stop</button>
           </div>
           <div class="progress-track"><div id="trainProgressBar" class="progress-bar"></div></div>
-          <p id="trainProgressText">idle — press Start training</p>
+          <p id="trainProgressText" role="status" aria-live="polite">idle — press Start training</p>
           <p id="trainOverfitWarn" class="warn-note" hidden>⚠️ <b>Very low loss (&lt; 0.15):</b> the model is probably memorizing your text word-for-word. It will recall your exact lines, but may not generalize to reworded questions — add more varied text or use fewer steps.</p>
           <canvas id="lossCanvas" width="1000" height="340"></canvas>
           <div id="trainLog" class="log-box">training log will appear here…</div>

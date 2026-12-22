@@ -7,6 +7,9 @@ and anyone who wants to understand a Transformer under the hood without a GPU.
 - **Reference manual:** [ARCHITECTURE.md](ARCHITECTURE.md) has the exact
   equations, tensor layouts and hyperparameters. Keep it open alongside this
   page.
+- **Visual companion:** [VISUAL_GUIDE.md](VISUAL_GUIDE.md) draws every tensor
+  shape (embeddings, attention, tied head, KV cache) and names the function
+  behind each arrow.
 - **Hands-on companion:** every module ends with small exercises and the exact
   command to check your work.
 - **Honest scope:** ChintanLM's Mini preset is 1,710,560 parameters. It can
@@ -20,7 +23,7 @@ and anyone who wants to understand a Transformer under the hood without a GPU.
 |---|---|---|
 | micrograd scalar autograd | `js/tensor.js` | Same reverse-mode idea, but tensor ops over `Float32Array` with hand-written backward closures |
 | Karpathy's makemore / GPT-2 BPE | `js/tokenizer.js`, `python/tokenizer.py` | Byte-level BPE: 256 byte tokens + 512 learned merges = vocab 768; identical algorithm in JS and Python |
-| nanoGPT `model.py` | `js/model.js`, `python/model.py` | Pre-norm GPT with tied embeddings; the JS file also has the autograd-free KV-cache decoder |
+| nanoGPT `model.py` | `js/model.js`, `python/model.py` | Pre-norm GPT with tied embeddings; both files have a KV-cache decoder (autograd-free raw math in JS, PyTorch slices in Python) |
 | nanoGPT `train.py` | `js/train.js`, `python/train.py` | AdamW, warmup + cosine LR, gradient clipping; browser loop yields between steps |
 | eval / `estimate_loss` | `js/benchmarks.js`, `python/benchmark.py` | Greedy QA, seeded arithmetic, per-domain perplexity, speed probe |
 | training loop only | `js/app.js`, `tools/build_browser.py`, `tools/template.html` | Product UI, chat storage, single-file bundler and embedded int8 weights |
@@ -88,6 +91,9 @@ python3 tests/run-python-tests.py   # includes JS↔Python tokenizer + greedy pa
 
 ### Module 3 — The Transformer forward pass (`js/model.js`, `python/model.py`)
 
+Follow the shapes with diagrams in [VISUAL_GUIDE.md](VISUAL_GUIDE.md) §1–§5
+while reading this module.
+
 Mini config: `d_model = 160`, `n_head = 5` (head dim 32), `n_layer = 5`,
 MLP ratio 4 (`hidden = 640`), `context_len = 256`, `vocab_size = 768`.
 
@@ -109,14 +115,19 @@ Trace the shapes for a single sequence of `T = 8` tokens:
 The weight names and `[in, out]` row-major layout are identical in JS and
 PyTorch export — see [ARCHITECTURE.md §3](ARCHITECTURE.md).
 
-**KV cache (JS only, `forwardStep` / `prefillCache`).** Generation used to
-recompute the whole window for every new token. Now `prefillCache(ids, cache)`
-fills per-layer key/value arrays for the prompt once, and each new token runs
-one single-token pass that reads the cache. The raw loops deliberately copy
-the exact float32 accumulation order of `tensor.js`, so cached logits equal
-`forward()` **bit-for-bit** (`maxDiff = 0` in `tests/run-tests.mjs`). Because
-the model uses absolute learned position embeddings, sliding past
-`context_len` restarts positions at 0 and therefore re-prefills the window.
+**KV cache (JS + Python, `forwardStep` / `prefillCache`; `forward_step` /
+`prefill_cache`).** Generation used to recompute the whole window for every
+new token. Now `prefillCache(ids, cache)` fills per-layer key/value arrays for
+the prompt once, and each new token runs one single-token pass that reads the
+cache. The raw JS loops deliberately copy the exact float32 accumulation order
+of `tensor.js`, so cached logits equal `forward()` **bit-for-bit**
+(`maxDiff = 0` in `tests/run-tests.mjs`). The Python twin mirrors the same
+flow in `python/model.py` (`generate_cached`), with cached logits within
+float32 tolerance (~2e-5) and token-identical greedy output
+(`tests/run-python-tests.py`); `python/generate.py` and `python/benchmark.py`
+use it. Because the model uses absolute learned position embeddings, sliding
+past `context_len` restarts positions at 0 and therefore re-prefills the
+window on both sides.
 
 **Exercise.** Hand-compute the softmax attention weights for two tokens and
 one head. Then find the `cachedOut === naiveOut` test in `tests/run-tests.mjs`
@@ -165,8 +176,7 @@ Four deterministic suites, identical in both runtimes:
    `exp(loss)`. Shipped starter: science **174.65**, code **1484.12**,
    Hinglish **610.04**.
 4. **Speed probe** — tokens/sec for 20 greedy tokens on the current device.
-   The browser uses the KV cache; the Python probe recomputes the full forward
-   each token.
+   Both the browser and the Python probe use the KV cache.
 
 The point is self-comparison across model versions and fine-tunes, not
 leaderboard claims. Full methodology: [BENCHMARKS.md](BENCHMARKS.md).
@@ -210,8 +220,8 @@ node tests/smoke-bundle.mjs     # drives the built index.html headlessly
 ## Where to go next
 
 Pick a real gap from [EXTENDING.md](EXTENDING.md) or the roadmap:
-mirror the JS KV cache in `python/model.py`, add a WebGPU matmul backend,
-LoRA adapters, RoPE for longer context, a Devanagari-first tokenizer, or more
+add a WebGPU matmul backend, prefix-cache reuse across chat turns, LoRA
+adapters, RoPE for longer context, a Devanagari-first tokenizer, or more
 benchmark suites. Keep the hard rule: JS and Python twins stay in sync, tests
 stay green, and `index.html` is rebuilt whenever `js/`, `css/` or the
 template changes.
