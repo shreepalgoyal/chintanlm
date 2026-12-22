@@ -1,0 +1,17 @@
+{
+  "name": "chintanlm",
+  "version": "2.0.0",
+  "private": true,
+  "description": "ChintanLM — a tiny 1.7M-parameter LLM that trains and runs entirely in the browser.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node tests/run-tests.mjs && node tests/smoke-bundle.mjs",
+    "test:python": "python3 tests/run-python-tests.py",
+    "build": "python3 tools/build_browser.py",
+    "build:check": "python3 tools/build_browser.py --check"
+  }
+}

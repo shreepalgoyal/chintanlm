@@ -1,0 +1,5 @@
+# ChintanLM Python trainer dependencies.
+# Install torch (CPU build shown; pick the right wheel for your OS/GPU at pytorch.org):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch
+numpy

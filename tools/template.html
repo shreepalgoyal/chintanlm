@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="description" content="ChintanLM — Bharat's tiny browser LLM. A 1.7M-parameter Indian AI model that trains and runs entirely in your browser. Offline, private, MIT licensed.">
+<meta property="og:title" content="ChintanLM — Bharat's tiny browser LLM">
+<meta property="og:description" content="A 1.7M-parameter Indian AI model that trains and runs entirely in your browser. Offline, private, MIT licensed.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<title>ChintanLM — Bharat's tiny browser LLM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f97316'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E0%A4%9A%E0%A4%BF%E0%A4%82%3C/text%3E%3C/svg%3E">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================================ SIDEBAR ================================ -->
+  <aside id="sidebar" aria-label="Sidebar">
+    <div class="side-top">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">चिं</div>
+        <div>
+          <div class="brand-name">ChintanLM</div>
+          <div class="brand-sub">Bharat's tiny browser LLM · 1.7M</div>
+        </div>
+      </div>
+
+      <button id="newChatBtn" type="button"><span class="plus">+</span> New chat</button>
+
+      <div class="side-search">
+        <input id="chatSearch" type="search" placeholder="Search chats" aria-label="Search chats">
+      </div>
+
+      <nav class="side-nav" aria-label="Pages">
+        <button class="nav-btn active" type="button" data-page="chat"><span class="ic">💬</span> Chat</button>
+        <button class="nav-btn" type="button" data-page="train"><span class="ic">🎓</span> Training Studio <span class="nav-badge">ON-DEVICE</span></button>
+        <button class="nav-btn" type="button" data-page="benchmarks"><span class="ic">📊</span> Benchmarks</button>
+        <button class="nav-btn" type="button" data-page="docs"><span class="ic">📚</span> Docs &amp; Learn</button>
+        <button class="nav-btn" type="button" data-page="settings"><span class="ic">⚙️</span> Settings</button>
+      </nav>
+
+      <div class="side-label">Recent chats</div>
+      <div id="chatList"></div>
+    </div>
+
+    <div class="side-bottom">
+      <div id="statusPill" data-kind="loading">◌ Starting…</div>
+      <div class="user-card">
+        <div class="user-avatar">म</div>
+        <div class="user-meta">
+          <div class="user-name">Guest</div>
+          <div class="user-sub">On-device · no account</div>
+        </div>
+        <button id="themeToggleBtn" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme">🌙</button>
+      </div>
+    </div>
+  </aside>
+  <div id="sidebarScrim"></div>
+
+  <!-- ================================= MAIN ================================= -->
+  <main id="main">
+    <header id="topbar">
+      <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open sidebar">☰</button>
+
+      <div class="model-select">
+        <button id="modelSelectBtn" type="button" aria-haspopup="menu">
+          <span id="modelSelectName">Chintan Mini</span>
+          <span class="model-sub">1.7M · on-device</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div id="modelMenu" class="dropdown hidden" role="menu">
+          <div class="dd-head">Model · runs fully on this device</div>
+          <button class="dd-item model-opt" type="button" data-preset="mini">
+            <span>⚡</span>
+            <span><span class="dd-title">Chintan Mini</span><div class="dd-sub">1.7M params · embedded starter · trains in seconds</div></span>
+            <span class="dd-check model-check" data-preset="mini"></span>
+          </button>
+          <button class="dd-item model-opt" type="button" data-preset="small">
+            <span>🧠</span>
+            <span><span class="dd-title">Chintan Small</span><div class="dd-sub">2.9M params · pick in Training Studio (from scratch)</div></span>
+            <span class="dd-check model-check" data-preset="small"></span>
+          </button>
+          <button class="dd-item model-opt" type="button" data-preset="medium">
+            <span>🦣</span>
+            <span><span class="dd-title">Chintan Medium</span><div class="dd-sub">6.6M params · Mac training recommended</div></span>
+            <span class="dd-check model-check" data-preset="medium"></span>
+          </button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" type="button" id="modelMenuWeights">
+            <span>⬇️</span>
+            <span><span class="dd-title">Download my weights</span><div class="dd-sub">Your trained model file (.json)</div></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="model-select">
+          <button id="modeBtn" type="button" aria-haspopup="menu"><span id="modeBtnLabel">🎯 Precise</span> ▾</button>
+          <div id="modeMenu" class="dropdown right hidden" role="menu">
+            <div class="dd-head">Response mode</div>
+            <button class="dd-item mode-opt" type="button" data-mode="precise">
+              <span>🎯</span><span><span class="dd-title">Precise</span><div class="dd-sub">Near-greedy · most reliable answers (recommended)</div></span><span class="dd-check mode-check" data-mode="precise"></span>
+            </button>
+            <button class="dd-item mode-opt" type="button" data-mode="balanced">
+              <span>⚖️</span><span><span class="dd-title">Balanced</span><div class="dd-sub">A little variety, still grounded</div></span><span class="dd-check mode-check" data-mode="balanced"></span>
+            </button>
+            <button class="dd-item mode-opt" type="button" data-mode="creative">
+              <span>🎨</span><span><span class="dd-title">Creative</span><div class="dd-sub">Poems &amp; ideas · facts less reliable</div></span><span class="dd-check mode-check" data-mode="creative"></span>
+            </button>
+          </div>
+        </div>
+        <button id="exportChatBtn" class="icon-btn" type="button" title="Export this chat (.md)" aria-label="Export chat">⤴</button>
+      </div>
+    </header>
+
+    <!-- ================================ CHAT PAGE ================================ -->
+    <section class="page active" data-page-panel="chat">
+      <div id="chatScroll">
+        <div id="chatColumn">
+          <div id="emptyState">
+            <div class="hello-mark" aria-hidden="true">चिं</div>
+            <h1 id="greetingTitle">How can I help you today?</h1>
+            <p class="hello-sub">I'm <b>Chintan</b> — a tiny Indian AI (1.7M parameters) that lives entirely in this browser. I never send your words anywhere. Ask me, or train me on your own text in the Training Studio.</p>
+            <div class="suggest-grid">
+              <button class="suggest-card" type="button" data-prompt="What is gravity?"><span class="sc-ic">🌍</span><span><span class="sc-title">Explain gravity simply</span><div class="sc-sub">Science in plain words</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="What is the capital of Rajasthan and why is Jaipur called the Pink City?"><span class="sc-ic">🏰</span><span><span class="sc-title">Ask about India</span><div class="sc-sub">Capitals, history, states</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="Give me tips to study better for exams."><span class="sc-ic">📚</span><span><span class="sc-title">Study tips</span><div class="sc-sub">Timetables &amp; memory tricks</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="Write a Python function to add two numbers."><span class="sc-ic">🐍</span><span><span class="sc-title">Write some code</span><div class="sc-sub">Python &amp; JavaScript snippets</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="What is 37 + 48? Show the steps."><span class="sc-ic">➕</span><span><span class="sc-title">Solve a sum with steps</span><div class="sc-sub">Maths, step by step</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="Namaste, kaise ho?"><span class="sc-ic">🙏</span><span><span class="sc-title">Chat in Hinglish</span><div class="sc-sub">Roman Hindi, bilkul desi</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="How do I make masala chai?"><span class="sc-ic">☕</span><span><span class="sc-title">Make masala chai</span><div class="sc-sub">Kadak chai, ghar jaisi</div></span></button>
+              <button class="suggest-card" type="button" data-prompt="Who are you?"><span class="sc-ic">👋</span><span><span class="sc-title">Who are you?</span><div class="sc-sub">Meet Chintan</div></span></button>
+            </div>
+          </div>
+          <div id="chatMessages"></div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-inner">
+          <div id="attachChips"></div>
+          <div class="composer-row">
+            <div id="attachMenu" class="dropdown hidden" style="top:auto;bottom:calc(100% + 8px);left:0">
+              <button class="dd-item" type="button" data-act="attach-train"><span>🎓</span><span><span class="dd-title">Add text file to Training</span><div class="dd-sub">Train Chintan on a .txt / .md file</div></span></button>
+              <button class="dd-item" type="button" data-act="attach-weights"><span>⬆️</span><span><span class="dd-title">Load weights file</span><div class="dd-sub">Bring back a trained model</div></span></button>
+              <button class="dd-item" type="button" data-act="attach-download"><span>⬇️</span><span><span class="dd-title">Download my weights</span><div class="dd-sub">Save this model (.json)</div></span></button>
+            </div>
+            <form id="chatForm" class="composer">
+              <button id="attachBtn" class="icon-btn" type="button" aria-label="More options">+</button>
+              <textarea id="chatInput" rows="1" placeholder="Message Chintan…" aria-label="Message Chintan"></textarea>
+              <button id="stopBtn" class="send-btn stop hidden" type="button" aria-label="Stop generating">■</button>
+              <button id="sendBtn" class="send-btn" type="submit" aria-label="Send">↑</button>
+            </form>
+          </div>
+          <p class="disclaimer">Chintan can make mistakes — check important facts. Everything runs on your device; nothing is uploaded.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================ TRAIN PAGE ================================ -->
+    <section class="page" data-page-panel="train">
+      <div class="page-inner">
+        <h1 class="page-title">Training Studio</h1>
+        <p class="page-sub">Train Chintan on your own text — right here on this device. Your diary, notes, essays or code become its knowledge and style. Nothing is uploaded.</p>
+
+        <div class="card">
+          <h2>1 · Your training text</h2>
+          <p>Best format for chat answers (one exchange per block):</p>
+          <pre class="snippet">You: What is gravity?
+Chintan: Gravity is a force that pulls objects toward each other.</pre>
+          <div class="btn-row" style="margin:0 0 12px">
+            <button class="btn secondary" type="button" data-sample="diary">📔 Sample: diary</button>
+            <button class="btn secondary" type="button" data-sample="code">💻 Sample: code notes</button>
+            <button class="btn secondary" type="button" data-sample="notes">🧪 Sample: science notes</button>
+            <label class="btn secondary" for="trainFileInput" style="cursor:pointer">📂 Open .txt / .md file<input id="trainFileInput" type="file" accept=".txt,.md,text/plain" hidden></label>
+          </div>
+          <textarea id="trainText" rows="10" placeholder="Paste or type your training text here…"></textarea>
+          <div class="dataset-stats">
+            <div class="stat-mini"><div class="sm-val" id="dsChars">0</div><div class="sm-label">Characters</div></div>
+            <div class="stat-mini"><div class="sm-val" id="dsTokens">≈0</div><div class="sm-label">Est. tokens</div></div>
+            <div class="stat-mini"><div class="sm-val" id="dsQa">0</div><div class="sm-label">“You:” questions found</div></div>
+            <div class="stat-mini"><div class="sm-val" id="dsLines">0</div><div class="sm-label">Lines</div></div>
+          </div>
+          <p id="trainCharCount" style="margin:0"></p>
+          <p id="dsHint" style="margin:6px 0 0"></p>
+        </div>
+
+        <div class="card">
+          <h2>2 · How to train</h2>
+          <div class="radio-cards">
+            <label class="radio-card">
+              <input type="radio" name="trainMode" value="finetune" checked>
+              <span><span class="rc-title">Fine-tune current model</span><div class="rc-sub">Recommended. Keeps what Chintan knows, learns your text on top. Best for notes &amp; style.</div></span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="trainMode" value="fresh">
+              <span><span class="rc-title">Train from scratch</span><div class="rc-sub">Random weights. Watch learning happen from zero — great for understanding how LLMs learn.</div></span>
+            </label>
+          </div>
+          <label class="check-row" style="margin-bottom:14px">
+            <input id="retrainTokenizer" type="checkbox">
+            <span>Also retrain the tokenizer vocabulary on this text (from-scratch mode). Only for very different languages/scripts. Resets the model.</span>
+          </label>
+
+          <div class="field">
+            <span class="field-label">Architecture (from-scratch mode)</span>
+            <p class="field-help">Bigger = smarter but slower &amp; larger. Mini (1.7M) is the embedded starter; Small/Medium train here too, slower on phones.</p>
+            <select id="archPresetSel">
+              <option value="mini">Chintan Mini · 1.7M params (fast)</option>
+              <option value="small">Chintan Small · 2.9M params</option>
+              <option value="medium">Chintan Medium · 6.6M params (Mac recommended)</option>
+            </select>
+          </div>
+
+          <span class="field-label">Presets</span>
+          <div class="hp-chips">
+            <button class="hp-chip" type="button" data-hp="phone">📱 Phone · gentle</button>
+            <button class="hp-chip" type="button" data-hp="laptop">💻 Laptop · balanced</button>
+            <button class="hp-chip" type="button" data-hp="deep">🏋️ Deep · many steps</button>
+          </div>
+
+          <div class="grid2">
+            <div class="field">
+              <span class="field-label">Steps: <span id="stepsVal">120</span></span>
+              <div class="slider-row"><input id="stepsRange" type="range" min="20" max="600" step="10" value="120"></div>
+              <p class="field-help">Training iterations. More steps → deeper learning of your text.</p>
+            </div>
+            <div class="field">
+              <span class="field-label">Learning rate</span>
+              <select id="lrSel" style="width:100%">
+                <option value="0.0003">0.0003 · gentle fine-tune</option>
+                <option value="0.001" selected>0.001 · standard</option>
+                <option value="0.003">0.003 · from scratch</option>
+              </select>
+              <p class="field-help">How big each update is. Too high → mush; too low → no change.</p>
+            </div>
+            <div class="field">
+              <span class="field-label">Batch size</span>
+              <select id="batchSel" style="width:100%">
+                <option value="4">4 · gentle on phones</option>
+                <option value="8" selected>8 · standard</option>
+                <option value="16">16 · fast on Mac</option>
+              </select>
+            </div>
+            <div class="field">
+              <span class="field-label">Sequence length</span>
+              <select id="seqSel" style="width:100%">
+                <option value="32">32 · fast</option>
+                <option value="64" selected>64 · standard</option>
+                <option value="128">128 · longer examples</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="trainBtn" class="btn" type="button">▶ Start training</button>
+            <button id="stopTrainBtn" class="btn secondary" type="button" disabled>Stop</button>
+          </div>
+          <div class="progress-track"><div id="trainProgressBar" class="progress-bar"></div></div>
+          <p id="trainProgressText">idle — press Start training</p>
+          <canvas id="lossCanvas" width="1000" height="340"></canvas>
+          <div id="trainLog" class="log-box">training log will appear here…</div>
+        </div>
+
+        <div class="card">
+          <h2>3 · Test &amp; save your model</h2>
+          <div class="row2">
+            <textarea id="postTrainPrompt" rows="2" placeholder="Prompt, e.g. You: …">You: What is gravity?
+Chintan:</textarea>
+            <button id="postTrainBtn" class="btn secondary" type="button">Generate</button>
+          </div>
+          <div id="postTrainOut" class="output-box">(generation appears here)</div>
+          <div class="btn-row">
+            <button id="downloadWeightsBtn" class="btn" type="button">⬇ Download my weights</button>
+            <button id="downloadTokenizerBtn" class="btn secondary" type="button">⬇ Tokenizer</button>
+            <label class="btn secondary" for="loadWeightsInput" style="cursor:pointer">⬆ Load weights<input id="loadWeightsInput" type="file" accept=".json,application/json" hidden></label>
+            <button id="resetStarterBtn" class="btn secondary" type="button">↺ Restore starter model</button>
+          </div>
+          <p>Weights files (<code class="inline">chintan-q8-v1</code>) also work with the Python trainer: <code class="inline">python3 python/train.py --init-from my-weights.json</code>. Older <code class="inline">sparklm-q8-v1</code> files still load.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================ BENCHMARKS PAGE ================================ -->
+    <section class="page" data-page-panel="benchmarks">
+      <div class="page-inner">
+        <h1 class="page-title">Benchmarks</h1>
+        <p class="page-sub">Like other model cards publish numbers, Chintan evaluates itself — live, on this device: greedy question answering, arithmetic, perplexity per domain, and generation speed. Deterministic (greedy) so runs are comparable.</p>
+
+        <div class="bench-cards">
+          <div class="bench-card"><div class="bc-val" id="benchQaScore">—</div><div class="bc-label">QA keyword hit-rate (16 greedy questions)</div><div class="meter"><div id="benchQaMeter" style="width:0%"></div></div></div>
+          <div class="bench-card"><div class="bc-val" id="benchArithScore">—</div><div class="bc-label">Arithmetic exact answers (20 sums)</div><div class="meter"><div id="benchArithMeter" style="width:0%"></div></div></div>
+          <div class="bench-card"><div class="bc-val" id="benchPpl">—</div><div class="bc-label">Perplexity · science text (lower is better)</div></div>
+          <div class="bench-card"><div class="bc-val" id="benchTokSec">—</div><div class="bc-label">Generation speed (tokens/sec, this device)</div></div>
+        </div>
+
+        <div class="card">
+          <div class="btn-row" style="margin-top:0">
+            <button id="benchRunBtn" class="btn" type="button">▶ Run benchmark</button>
+            <button id="benchStopBtn" class="btn secondary" type="button" disabled>Stop</button>
+          </div>
+          <div class="progress-track"><div id="benchProgressBar" class="progress-bar"></div></div>
+          <p id="benchProgressText">not run yet this session — press Run benchmark (takes ~30–90s on a phone, faster on Mac)</p>
+          <div id="benchResults">
+            <p style="margin-bottom:0">Results will appear here: per-question passes, per-domain perplexity (science / code / Hinglish), and timing. Methodology &amp; Mac reproduction: <code class="inline">docs/BENCHMARKS.md</code> and <code class="inline">python/benchmark.py</code>.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>How Chintan compares (honest context)</h2>
+          <p>Chintan is deliberately ~100× smaller than other small models and trained on a laptop-scale corpus instead of trillion-token datacentres. Its edge is different: it runs and *trains* instantly inside a web page, offline and private, and can be personalized on your own text in minutes.</p>
+          <table class="bench-table">
+            <thead><tr><th>Model</th><th>Params</th><th>Pretraining tokens</th><th>Trains in a browser tab?</th><th>Offline on phone</th></tr></thead>
+            <tbody>
+              <tr class="us"><td>ChintanLM Mini (this app)</td><td class="num">1.7M</td><td class="num">~10M exposures (0.5M-token corpus)</td><td>✅ Yes — tries in seconds</td><td>✅ Single HTML file</td></tr>
+              <tr><td>GPT-2</td><td class="num">124M</td><td class="num">~10B tokens (WebText)</td><td>❌</td><td>Quantized only</td></tr>
+              <tr><td>SmolLM2-135M</td><td class="num">135M</td><td class="num">2T tokens</td><td>❌ (H100 cluster)</td><td>Quantized GGUF</td></tr>
+              <tr><td>SmolLM2-1.7B</td><td class="num">1.7B</td><td class="num">11T tokens</td><td>❌ (H100 cluster)</td><td>Quantized GGUF</td></tr>
+              <tr><td>Qwen2.5-0.5B</td><td class="num">0.5B</td><td class="num">18T tokens</td><td>❌</td><td>Quantized GGUF</td></tr>
+            </tbody>
+          </table>
+          <p style="margin-bottom:0">Chintan's "Big" presets (Small 2.9M / Medium 6.6M in the Training Studio) close the size gap a little — but quality comes mostly from <i>data × steps</i>, not parameters alone. See Docs → "Making it smarter".</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================ DOCS PAGE ================================ -->
+    <section class="page" data-page-panel="docs">
+      <div class="page-inner">
+        <h1 class="page-title">Docs &amp; Learn</h1>
+        <p class="page-sub">How Chintan works, how it learns, and how to make it smarter — in plain words. Full source docs live in the repo (<code class="inline">docs/</code>).</p>
+
+        <div class="card">
+          <div class="doc-sec">
+            <h2>⚡ Quick start</h2>
+            <ul>
+              <li><b>Chat:</b> type or tap a suggestion. Enter sends; Shift+Enter adds a line.</li>
+              <li><b>Modes (top-right):</b> Precise (safest answers) · Balanced · Creative (poems, less reliable facts).</li>
+              <li><b>iPhone:</b> open the hosted page in Safari → Share → Add to Home Screen. It then works offline like an app.</li>
+              <li><b>Chats are saved on this device only</b> (browser storage). Use Settings → Export chats for a backup file.</li>
+            </ul>
+          </div>
+          <div class="doc-sec">
+            <h2>🧠 How Chintan learns (training, simply)</h2>
+            <p>Chintan reads text as small pieces called <b>tokens</b> (byte-BPE: any language works, even Hindi bytes). Its transformer guesses the <i>next token</i> over and over. Training shows it millions of examples and nudges 1.7M internal numbers ("weights") with the AdamW optimizer so correct guesses become more likely. The falling number in Training Studio is <b>loss</b> — how "surprised" the model is by your text. Lower = it has learned your patterns better.</p>
+            <pre class="snippet">text ─► tokens ─► transformer ─► guess next token
+              ▲            │                  │
+              └──── loss ◄─┴── correct? ─────┘
+                    │
+              AdamW adjusts weights, repeat millions of times</pre>
+            <p><b>Why replies can drift after 2–3 messages:</b> each reply becomes part of the context for the next guess, so small errors can compound. Chintan's app fights this with repetition penalty, stop-markers, clean-history rules, low-temperature modes, and an auto-retry that regenerates garbled replies greedily. Training on multi-turn conversations (done in v2) also teaches it to follow the thread.</p>
+          </div>
+          <div class="doc-sec">
+            <h2>🎓 Training guide</h2>
+            <ul>
+              <li><b>Fine-tune</b> (default): keep the starter brain, personalize on your text. Best for notes, diary style, your Q&amp;A.</li>
+              <li><b>From scratch:</b> random brain — watch learning from zero (loss starts ≈6.6).</li>
+              <li>Format chat data as <code>You: …<br>Chintan: …</code> blocks, blank line between topics.</li>
+              <li>Phones: batch 4, seq 32, ~200 steps. Mac: batch 8–16, seq 64, 300+ steps.</li>
+              <li>After training, download weights — they're your personal model file, loadable anywhere.</li>
+            </ul>
+          </div>
+          <div class="doc-sec">
+            <h2>📏 Making it smarter &amp; bigger (scaling ladder)</h2>
+            <p>Quality ≈ <b>parameters × training tokens × data quality</b>. Levers you control:</p>
+            <ul>
+              <li><b>Bigger architectures (presets):</b> Mini 1.7M (embedded) → Small 2.9M → Medium 6.6M (Training Studio / <code>train.py --preset small</code>).</li>
+              <li><b>More steps:</b> the #1 lever at this size. Browser fine-tunes: hundreds of steps; Mac pretraining: thousands.</li>
+              <li><b>Better/more data:</b> add your domain text (exams, code, Hindi…). Data diversity beats raw epochs.</li>
+              <li><b>Longer context:</b> Medium preset uses 512 tokens (others 256).</li>
+            </ul>
+            <h3>Why is the whole app only ~2.4 MB?</h3>
+            <p>1.7M parameters at 1 byte each (int8 quantization) ≈ 1.7 MB of actual numbers (+2.3 MB base64 in the HTML). Unquantized float32 would be ~6.8 MB. The tokenizer is ~13 KB. There's no server code, no images, no framework — the model <i>is</i> the file. Bigger presets scale linearly: Small ≈ 4 MB embedded, Medium ≈ 9 MB.</p>
+          </div>
+          <div class="doc-sec">
+            <h2>📊 Benchmarks, explained</h2>
+            <p>The Benchmarks page runs three deterministic suites: 16 greedy Q&amp;A checks (keyword hit-rate), 20 seeded arithmetic sums (exact answers), and perplexity on science/code/Hinglish texts (lower = less surprised = better language fit), plus a tokens/sec speed probe on your device. Greedy decoding makes runs reproducible. Compare Chintan against itself across trainings — that's the honest use. Full methodology: <code>docs/BENCHMARKS.md</code>; reproduce on Mac: <code>python3 python/benchmark.py</code>.</p>
+          </div>
+          <div class="doc-sec">
+            <h2>🔐 Privacy &amp; limitations</h2>
+            <ul>
+              <li>Everything — chat, training, benchmarks — runs locally. The only optional network fetch is loading a weights file you host yourself.</li>
+              <li>Chintan can hallucinate fluent-sounding wrong answers (especially arithmetic &amp; facts it wasn't trained on). Verify important things.</li>
+              <li>Context is 256–512 tokens: it "forgets" the start of very long chats. Shorter, focused chats work best.</li>
+              <li>English + Roman Hinglish are strongest; Devanagari works via byte fallback but needs Hindi training data to shine.</li>
+            </ul>
+          </div>
+          <div class="doc-sec">
+            <h2>🛠️ For developers (extending Chintan)</h2>
+            <p>Single-file build from modular sources: <code>js/tensor.js</code> (autograd), <code>js/tokenizer.js</code>, <code>js/model.js</code> (transformer + presets), <code>js/train.js</code>, <code>js/benchmarks.js</code>, <code>js/app.js</code> (pages register in one place — see <code>docs/EXTENDING.md</code>). Python twins in <code>python/</code> must stay in sync; <code>node tests/run-tests.mjs</code> pins tokenizer parity and gradient correctness. Rebuild after edits: <code>python3 tools/build_browser.py</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================ SETTINGS PAGE ================================ -->
+    <section class="page" data-page-panel="settings">
+      <div class="page-inner">
+        <h1 class="page-title">Settings</h1>
+        <p class="page-sub">Saved on this device only.</p>
+
+        <div class="card">
+          <h2>Generation</h2>
+          <div class="field">
+            <label class="field-label" for="modeSel">Response mode</label>
+            <select id="modeSel" style="width:100%">
+              <option value="precise">🎯 Precise — safest answers</option>
+              <option value="balanced">⚖️ Balanced</option>
+              <option value="creative">🎨 Creative — poems &amp; ideas</option>
+              <option value="custom">🎛️ Custom (sliders below)</option>
+            </select>
+          </div>
+          <div class="field">
+            <span class="field-label">Creativity (temperature): <span id="tempVal">0.05</span></span>
+            <div class="slider-row"><input id="tempRange" type="range" min="0.05" max="1.2" step="0.05" value="0.05"></div>
+            <p class="field-help">Lower = more reliable, higher = more creative (and more error-prone for a tiny model).</p>
+          </div>
+          <div class="field">
+            <span class="field-label">Top-K sampling: <span id="topKVal">1</span></span>
+            <div class="slider-row"><input id="topKRange" type="range" min="1" max="100" step="1" value="1"></div>
+            <p class="field-help">Only the K most likely next tokens are considered.</p>
+          </div>
+          <div class="field">
+            <span class="field-label">Repetition penalty: <span id="repVal">1.05</span></span>
+            <div class="slider-row"><input id="repRange" type="range" min="1" max="1.6" step="0.05" value="1.05"></div>
+            <p class="field-help">Discourages word loops ("likely, likely, likely…"). 1.05–1.35 is the sweet spot (Precise mode uses 1.05).</p>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label class="field-label" for="maxTokensSel">Max reply length</label>
+              <select id="maxTokensSel" style="width:100%">
+                <option value="48">Short (48 tokens)</option>
+                <option value="64" selected>Medium (64)</option>
+                <option value="80">Long (80)</option>
+                <option value="140">Extra long (140)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="contextSel">Chat memory (past exchanges sent as context)</label>
+              <select id="contextSel" style="width:100%">
+                <option value="0" selected>None — every message independent (recommended)</option>
+                <option value="1">Last 1 exchange (for follow-up threads)</option>
+                <option value="2">Last 2 exchanges</option>
+                <option value="3">Last 3 exchanges (can drift more)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="personaSel">Persona seed</label>
+            <select id="personaSel" style="width:100%">
+              <option value="default">Default · helpful Chintan</option>
+              <option value="teacher">Teacher · short, clear explanations</option>
+              <option value="friend">Hinglish friend · casual Roman Hindi</option>
+              <option value="coder">Coder · code-first answers</option>
+            </select>
+            <p class="field-help">Adds a tiny example exchange before your question (few-shot steering a language model understands).</p>
+          </div>
+          <label class="check-row">
+            <input id="autoRetryChk" type="checkbox" checked>
+            <span>Auto-retry garbled replies: if a reply looks degenerate (loops/invented words), regenerate it greedily once.</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Appearance &amp; data</h2>
+          <div class="field">
+            <label class="field-label" for="themeSel">Theme</label>
+            <select id="themeSel" style="width:100%">
+              <option value="system">System (follow device)</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button id="exportChatsBtn" class="btn secondary" type="button">⬇ Export all chats (.json)</button>
+            <label class="btn secondary" for="importChatsInput" style="cursor:pointer">⬆ Import chats<input id="importChatsInput" type="file" accept=".json,application/json" hidden></label>
+            <button id="exportFeedbackBtn" class="btn secondary" type="button">⬇ Export 👍/👎 feedback</button>
+            <button id="clearChatsBtn" class="btn danger" type="button">Delete all chats</button>
+          </div>
+          <p>Chats, settings and feedback never leave this device unless you export them.</p>
+        </div>
+
+        <div class="card">
+          <h2>About this model</h2>
+          <dl class="spec">
+            <dt>Parameters</dt><dd id="infoParams">-</dd>
+            <dt>Architecture</dt><dd id="infoArch">-</dd>
+            <dt>Tokenizer</dt><dd id="infoTokenizer">-</dd>
+            <dt>Vocabulary</dt><dd id="infoVocab">-</dd>
+            <dt>Weights source</dt><dd id="infoSource">-</dd>
+            <dt>Assistant tag</dt><dd id="infoAssistant">Chintan</dd>
+            <dt>Format</dt><dd>chintan-q8-v1 (legacy sparklm-q8-v1 loads too)</dd>
+            <dt>App version</dt><dd>ChintanLM 2.0 · MIT</dd>
+          </dl>
+          <div class="btn-row">
+            <button class="btn secondary nav-jump" type="button" data-goto="benchmarks">📊 Open benchmarks</button>
+            <button class="btn secondary nav-jump" type="button" data-goto="train">🎓 Open Training Studio</button>
+            <button class="btn secondary nav-jump" type="button" data-goto="docs">📚 Read the docs</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" role="status"></div>
+<noscript><p style="text-align:center;padding:20px">ChintanLM needs JavaScript to run the model in your browser.</p></noscript>
+
+<script type="module">
+/*__BUNDLE__*/
+</script>
+</body>
+</html>

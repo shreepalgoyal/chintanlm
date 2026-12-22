@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Browser tests (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Gradient checks, parity + unit tests
+        run: node tests/run-tests.mjs
+
+      - name: Headless bundle smoke test (chat + browser training)
+        run: node tests/smoke-bundle.mjs
+
+      - name: index.html is in sync with js/ + css/ + template
+        run: python3 tools/build_browser.py --check
+
+  python:
+    name: Python twin tests (PyTorch CPU)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python/requirements.txt
+
+      - name: Install PyTorch (CPU) + numpy
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy
+
+      - name: Python twin test suite (parity, benchmark regression, train.py)
+        run: python tests/run-python-tests.py

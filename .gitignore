@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Training artifacts (weights.q8.json in model/ is tracked; checkpoints are not)
+*.pt
+*.pth
+train.log
+train2.log
+model/.weights*.bak*
+
+# Node / OS / editor noise
+node_modules/
+.DS_Store
+.idea/
+.vscode/
