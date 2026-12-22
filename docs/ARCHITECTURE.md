@@ -3,8 +3,9 @@
 This document describes every algorithm in ChintanLM precisely enough to
 reimplement it. There are two implementations — PyTorch (`python/`) and
 dependency-free JavaScript (`js/`) — which must agree exactly. The test
-suite (`tests/run-tests.mjs` + manual Python checks) pins tokenizer
-parity and, via greedy decoding, full-model parity.
+suites (`tests/run-tests.mjs` for the JS side, `tests/run-python-tests.py`
+for the PyTorch twin) pin tokenizer parity, and via greedy decoding
+(`tests/parity-check.mjs` + `benchmark.py` fixtures) full-model parity.
 
 ## 1. Overview
 
@@ -275,5 +276,9 @@ Training-side, v2 added explicit multi-turn conversations (contiguous exchange b
 | `js/train.js` / `python/train.py` | AdamW, schedules, batching, CLI |
 | `js/benchmarks.js` / `python/benchmark.py` | eval suites (QA, arithmetic LCG, perplexity, speed) |
 | `js/app.js` | browser UI (pages, chats, settings, async generate/train, benchmarks runner) |
-| `tools/build_browser.py` | single-file `index.html` builder |
+| `tools/build_browser.py` | single-file `index.html` builder (`--check` verifies sync) |
 | `tests/run-tests.mjs` | gradchecks, parity, training smoke test |
+| `tests/run-python-tests.py` | PyTorch twin suite: parity, benchmark regression, train.py flows |
+| `tests/parity-check.mjs` | JS reference ids/tokens consumed by the Python suite |
+| `tests/smoke-bundle.mjs` | headless drive of the built `index.html` |
+| `.github/workflows/ci.yml` | CI: Node tests, build-drift check, Python twin tests |

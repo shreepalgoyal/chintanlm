@@ -57,4 +57,4 @@ Modes (`MODES` in `js/app.js`) are temperature/top-K/repetition-penalty/max-toke
 
 ## Keeping twins in sync (hard rule)
 
-Tokenizer algorithm, architecture equations, preset table, arithmetic-case LCG and benchmark cases exist in JS and Python. `node tests/run-tests.mjs` pins gradient correctness, tokenizer parity (via shipped files), preset counts and scoring determinism. Run it (and `python3 python/benchmark.py`) after touching either side.
+Tokenizer algorithm, architecture equations, preset table, arithmetic-case LCG and benchmark cases exist in JS and Python. `node tests/run-tests.mjs` pins gradient correctness, tokenizer parity (via shipped files), preset counts and scoring determinism. `python3 tests/run-python-tests.py` pins cross-language tokenizer + greedy full-model parity, benchmark numbers vs `docs/BENCHMARKS.md`, and the `train.py` flows. Run both (plus `python3 tools/build_browser.py --check`) after touching either side — CI does the same on every push.
