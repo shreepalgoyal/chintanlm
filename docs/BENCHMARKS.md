@@ -23,7 +23,7 @@ Seeded LCG (identical in JS and Python) generates +/−/× sums with 2–3 digit
 Mean next-token negative log-likelihood (via cross-entropy) over up to six 64-token windows of held-out-style texts, converted with `exp(loss)`. Lower = the model predicts that domain's text better. Perplexities across *domains* aren't comparable to each other (code is inherently more predictable); compare the same domain across model versions.
 
 ### 4. Speed probe
-Wall-clock tokens/sec for 20 greedy tokens from a fixed prompt, measured on the current device. Browser numbers vary by device (Mac ≫ iPhone); the Python number is this machine's CPU. This measures the no-KV-cache forward-recompute implementation — expect large speedups when KV caching lands.
+Wall-clock tokens/sec for 20 greedy tokens from a fixed prompt, measured on the current device. Browser numbers vary by device (Mac ≫ iPhone); the Python number is this machine's CPU. Browser generation uses a KV cache (`createKVCache` / `forwardStep` in `js/model.js`) — one single-token forward step per new token; the Python probe recomputes the full forward each token, so compare each side against itself across versions rather than browser-vs-Python.
 
 ## Reproducing
 
@@ -48,7 +48,7 @@ python3 tools/build_browser.py   # embed current weights
 | Perplexity science | **174.65** | unseen textbook prose (loss ≈5.16/token) |
 | Perplexity code | **1484.12** | unseen function — novel identifiers fragment to bytes |
 | Perplexity hinglish | **610.04** | novel Roman-Hindi exchange |
-| Speed (reference CPU) | **≈300 tok/s** | Python/torch greedy probe, short context; browser JS is slower (single-thread, no KV cache) |
+| Speed (reference CPU) | **≈300 tok/s** | Python/torch greedy probe, short context, full forward per token (no KV cache); browser uses KV-cached `forwardStep` |
 
 How to read this honestly: QA 16/16 shows the *taught* knowledge stuck; perplexity on *unseen* text is high because a 1.7M model trained on a 0.5M-token corpus has very little spare predictive capacity for novel wording — perplexity is the suite to watch improve as you scale presets/data/steps. Arithmetic exact-match is the hardest suite (multi-digit carry algorithms don't emerge reliably at this scale); the 5 passes are multiplication patterns the model memorized. Run `python3 python/benchmark.py` to reproduce these numbers (speed varies by machine).
 

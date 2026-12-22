@@ -172,13 +172,22 @@ hyperparameters.
 attention scores cost `O(B·H·T²·d_h)`; linears/MLP cost `O(B·T·d²·(1+2·ratio))`.
 The browser implementation is single-threaded typed-array loops — expect
 roughly 1–10 steps/sec at batch 8 × seq 64 depending on device
-(Mac ≫ iPhone). There is **no KV cache yet**: generation recomputes the
-full context each token (≤256 tokens — fine at this scale, roadmap item).
+(Mac ≫ iPhone). Training always recomputes forward+backward over a window;
+generation uses the KV cache described in section 6.
 
 ## 6. Generation / sampling
 
-Autoregressive: run the model on the current context (last ≤256 tokens),
-sample from the last position’s logits, append, repeat. Sampling
+Autoregressive: the context is the last ≤ `context_len` tokens. The browser
+decoder uses a **KV cache** (`createKVCache` / `forwardStep` / `prefillCache`
+in `js/model.js`): the prompt window is prefilled once, then each new token
+runs a single-token forward pass that reuses cached keys/values for earlier
+positions — `O(T)` attention work per token instead of re-encoding all `T`.
+The fast path is autograd-free raw Float32Array math that mirrors
+`tensor.js` accumulation order exactly, so cached logits are bit-identical to
+`forward()` (pinned in `tests/run-tests.mjs`). When the window slides past
+`context_len`, absolute positions restart at 0, so the cache is re-prefilled
+for the new window. `python/model.py` + `python/benchmark.py` still recompute
+the full forward each token (the twin’s reference path). Sampling
 (`sampleToken`):
 
 - `temperature ≤ 0.01` → greedy argmax. **Recommended: near-greedy (0.05,
@@ -272,7 +281,7 @@ Training-side, v2 added explicit multi-turn conversations (contiguous exchange b
 |---|---|
 | `js/tensor.js` | autograd ops + backward |
 | `js/tokenizer.js` / `python/tokenizer.py` | byte-BPE (twins) |
-| `js/model.js` / `python/model.py` | transformer (twins), sampling, q8 io |
+| `js/model.js` / `python/model.py` | transformer (twins), KV-cache decode (JS), sampling, q8 io |
 | `js/train.js` / `python/train.py` | AdamW, schedules, batching, CLI |
 | `js/benchmarks.js` / `python/benchmark.py` | eval suites (QA, arithmetic LCG, perplexity, speed) |
 | `js/app.js` | browser UI (pages, chats, settings, async generate/train, benchmarks runner) |

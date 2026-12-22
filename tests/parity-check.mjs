@@ -23,16 +23,25 @@ const ctxMax = model.config.context_len;
 const assistant = model.assistantName || payload.assistant_name || 'Chintan';
 
 function greedyIds(prompt, n) {
+  // Uses the KV-cache path (same as the browser app) so Python parity also
+  // covers incremental decoding.
   const ids = tok.encode(prompt);
   const out = [];
+  const cache = model.createKVCache(ctxMax);
+  let logits = model.prefillCache(ids, cache);
   for (let i = 0; i < n; i++) {
-    const ctx = ids.slice(-ctxMax);
-    const logits = model.forward(Int32Array.from(ctx), 1, ctx.length);
-    const base = (ctx.length - 1) * V;
+    if (!logits) break;
     let best = 0;
-    for (let j = 1; j < V; j++) if (logits.data[base + j] > logits.data[base + best]) best = j;
+    for (let j = 1; j < V; j++) if (logits[j] > logits[best]) best = j;
     out.push(best);
     ids.push(best);
+    if (i === n - 1) break;
+    const windowLen = Math.min(ids.length, ctxMax);
+    if (cache.len === windowLen - 1) {
+      logits = model.forwardStep(ids[ids.length - 1], cache);
+    } else {
+      logits = model.prefillCache(ids, cache);
+    }
   }
   return out;
 }

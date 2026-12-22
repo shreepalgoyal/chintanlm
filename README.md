@@ -16,6 +16,7 @@
 - **ChatGPT-style app, fully offline** — sidebar with searchable chat history (saved on-device), model & response-mode pickers, suggestion cards, streaming replies with copy/regenerate/👍👎, light+dark themes, and an attach menu for training files & weights.
 - **Five pages** — 💬 Chat · 🎓 Training Studio · 📊 Benchmarks · 📚 Docs & Learn · ⚙️ Settings (generation modes, personas, repetition penalty, chat memory, export/import).
 - **Anti-drift generation** — repetition penalty, stop-markers, clean-history rules, Precise/Balanced/Creative modes, and auto-retry of garbled replies. Multi-turn conversations are in the training data so follow-ups stay on topic.
+- **KV-cached inference** — prompt prefill + one cached single-token forward step per new token in pure JS, with logits bit-identical to the full forward pass, so streaming replies stay snappy on phones.
 - **Train it in the browser** — paste a diary, notes, essays or code (or open a .txt file); dataset stats, hyperparameter presets (Phone/Laptop/Deep), live loss chart with ETA, then download *your* weights.
 - **Self-benchmarking** — greedy QA hit-rate, seeded arithmetic, per-domain perplexity and device speed, measured live in the browser or via `python/benchmark.py`. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **Scalable ladder** — Mini 1.7M (embedded starter) → Small 2.9M → Medium 6.6M presets in both runtimes; weights files are self-describing (config + tokenizer + persona tag) and backward compatible.
@@ -152,7 +153,7 @@ ChintanLM is deliberately tiny: it hallucinates fluent-sounding wrong answers (e
 
 ## 🗺️ Roadmap
 
-KV-cache generation · WebGPU training backend · LoRA adapters · RoPE long-context preset · Devanagari-first starter tokenizer · more benchmark suites (translation, summarisation probes).
+WebGPU training backend · LoRA adapters · RoPE long-context preset · Devanagari-first starter tokenizer · more benchmark suites (translation, summarisation probes).
 
 ## 🤝 Contributing
 

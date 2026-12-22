@@ -39,9 +39,9 @@ python3 python/train.py --steps 50     # quick training sanity run
 
 ## Ideas welcome
 
-KV cache for generation, WebGPU training path, RoPE/long-context variant,
+Python-side KV cache, WebGPU training path, RoPE/long-context variant,
 additional language corpora, better browser UX (streaming charts, per-mode
-presets), more tests (especially Python↔JS full-model logit parity).
+presets), and logit-level (not just greedy-token) Python↔JS parity in CI.
 
 ## Style
 

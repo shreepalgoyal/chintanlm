@@ -50,7 +50,7 @@ Modes (`MODES` in `js/app.js`) are temperature/top-K/repetition-penalty/max-toke
 
 ## Training improvements roadmap (hooks already in place)
 
-- **KV cache** — implement in the generation loop (`model.js generate`, `app.js generateRaw`): cache per-layer K/V across steps instead of recomputing the full context. Interface (ids in → next-token logits) stays the same.
+- **Python KV cache** — the JS decoder already caches K/V per layer (`createKVCache` / `forwardStep` / `prefillCache` in `js/model.js`); mirror it in `python/model.py` and extend `tests/run-python-tests.py` with a cached-vs-forward logits check.
 - **WebGPU** — tensor ops in `js/tensor.js` are isolated; a GPU matmul backend can slot behind `matmul()` with the same semantics.
 - **LoRA-style adapters** — train.js optimizer operates on `model.paramList`; adapters would be extra low-rank matrices added to frozen weights.
 - **Streaming evaluation** — `js/benchmarks.js` suites are pure functions over a `(prompt, opts) => reply` generator; swap in any model/backend.

@@ -16,6 +16,38 @@ import {
   narrow, reshape, softmax, transpose,
 } from './tensor.js';
 
+// ---------------------------------------------------------------------------
+// Raw (autograd-free) inference helpers for the KV-cache fast path.
+// These mirror the exact float32 accumulation order of the Tensor ops in
+// tensor.js (e.g. float32 rounding after every multiply-add in matmul), so a
+// cached greedy decode is token-identical to the generic forward() path.
+// ---------------------------------------------------------------------------
+const KV_GELU_C = Math.sqrt(2 / Math.PI);
+
+function layerNormRowInto(src, dst, D, w, b, eps) {
+  let mean = 0;
+  for (let j = 0; j < D; j++) mean += src[j];
+  mean /= D;
+  let varSum = 0;
+  for (let j = 0; j < D; j++) { const diff = src[j] - mean; varSum += diff * diff; }
+  const inv = 1 / Math.sqrt(varSum / D + eps);
+  for (let j = 0; j < D; j++) {
+    const xh = (src[j] - mean) * inv;
+    dst[j] = xh * w[j] + b[j];
+  }
+}
+
+// dst = inp @ W + bias for one row; W is [Din, Dout] (same layout as weights).
+function linearRowInto(dst, inp, W, bias, Din, Dout) {
+  dst.fill(0);
+  for (let kk = 0; kk < Din; kk++) {
+    const a = inp[kk];
+    const wRow = kk * Dout;
+    for (let j = 0; j < Dout; j++) dst[j] = dst[j] + a * W[wRow + j];
+  }
+  if (bias) for (let j = 0; j < Dout; j++) dst[j] = dst[j] + bias[j];
+}
+
 export const DEFAULT_CONFIG = {
   vocab_size: 768,
   d_model: 160,
@@ -203,26 +235,172 @@ export class ChintanLM {
     return matmul(hf2, transpose(this.p('wte'), [1, 0]));
   }
 
+  // ---------------------------------------------------------- KV-cache decode
+  /**
+   * Allocate a KV cache for incremental decoding: one Float32Array per layer
+   * for keys and values, shape [maxLen, d_model], token-major with all heads
+   * concatenated inside each token's d_model slice. maxLen is clamped to the
+   * model's context_len.
+   */
+  createKVCache(maxLen = this.config.context_len) {
+    const { n_layer, d_model, context_len } = this.config;
+    const len = Math.min(maxLen, context_len);
+    return {
+      maxLen: len,
+      len: 0,
+      K: Array.from({ length: n_layer }, () => new Float32Array(len * d_model)),
+      V: Array.from({ length: n_layer }, () => new Float32Array(len * d_model)),
+    };
+  }
+
+  /**
+   * Decode ONE token at position cache.len using the cached K/V of earlier
+   * tokens. Returns fresh logits (Float32Array[vocab_size]) for the next token
+   * and advances cache.len.
+   *
+   * The raw loops below deliberately mirror the float32 accumulation order of
+   * the Tensor ops (matmul i-k-j, softmax's unrounded double sum, the exact
+   * layerNorm/gelu expressions), so cached decoding is token-for-token
+   * identical to forward() -- tests/run-tests.mjs pins the logits equality.
+   */
+  forwardStep(tokenId, cache) {
+    const cfg = this.config;
+    const C = cfg.d_model, H = cfg.n_head, L = cfg.n_layer;
+    const Dh = C / H, M = cfg.mlp_ratio * C, V = cfg.vocab_size;
+    const eps = cfg.ln_eps, scale = 1 / Math.sqrt(Dh);
+    const t = cache.len;
+    if (t >= cache.maxLen || t >= cfg.context_len) {
+      throw new Error(`forwardStep: cache full at position ${t} (re-prefill the window)`);
+    }
+    const wte = this.p('wte').data, wpe = this.p('wpe').data;
+
+    // x = token_emb(id) + pos_emb(t)
+    const x = new Float32Array(C);
+    for (let j = 0; j < C; j++) x[j] = wte[tokenId * C + j] + wpe[t * C + j];
+
+    const h = new Float32Array(C);
+    const qkv = new Float32Array(3 * C);
+    const y = new Float32Array(C);
+    const tmpC = new Float32Array(C);
+    const fc = new Float32Array(M);
+    const headOut = new Float32Array(Dh);
+    const scores = new Float32Array(t + 1);
+    const probs = new Float32Array(t + 1);
+
+    for (let li = 0; li < L; li++) {
+      const pre = `l${li}.`;
+
+      // ---- attention block ----
+      layerNormRowInto(x, h, C, this.p(pre + 'ln1_w').data, this.p(pre + 'ln1_b').data, eps);
+      linearRowInto(qkv, h, this.p(pre + 'attn_qkv_w').data, this.p(pre + 'attn_qkv_b').data, C, 3 * C);
+      const Kc = cache.K[li], Vc = cache.V[li];
+      const off = t * C;
+      for (let j = 0; j < C; j++) {
+        Kc[off + j] = qkv[C + j];        // key = qkv[C .. 2C)
+        Vc[off + j] = qkv[2 * C + j];    // value = qkv[2C .. 3C)
+      }
+      for (let hi = 0; hi < H; hi++) {
+        const ho = hi * Dh;
+        // scores[s] = q_h . k_h[s], float32 accumulation with kk ascending
+        scores.fill(0);
+        for (let kk = 0; kk < Dh; kk++) {
+          const qv = qkv[ho + kk];
+          for (let s = 0; s <= t; s++) {
+            scores[s] = scores[s] + qv * Kc[s * C + ho + kk];
+          }
+        }
+        // scale, causal mask (+0 for every cached s <= t), softmax over s
+        let max = -Infinity;
+        for (let s = 0; s <= t; s++) {
+          scores[s] = scores[s] * scale + 0;
+          if (scores[s] > max) max = scores[s];
+        }
+        let sum = 0;
+        for (let s = 0; s <= t; s++) {
+          const e = Math.exp(scores[s] - max);
+          probs[s] = e; // store float32, but sum the unrounded e like tensor.js
+          sum += e;
+        }
+        const inv = 1 / sum;
+        for (let s = 0; s <= t; s++) probs[s] *= inv;
+        // headOut = sum_s probs[s] * v_h[s], float32 with s ascending
+        headOut.fill(0);
+        for (let s = 0; s <= t; s++) {
+          const a = probs[s];
+          const vBase = s * C + ho;
+          for (let d = 0; d < Dh; d++) headOut[d] = headOut[d] + a * Vc[vBase + d];
+        }
+        y.set(headOut, ho);
+      }
+      linearRowInto(tmpC, y, this.p(pre + 'attn_out_w').data, this.p(pre + 'attn_out_b').data, C, C);
+      for (let j = 0; j < C; j++) x[j] = x[j] + tmpC[j];
+
+      // ---- MLP block ----
+      layerNormRowInto(x, h, C, this.p(pre + 'ln2_w').data, this.p(pre + 'ln2_b').data, eps);
+      linearRowInto(fc, h, this.p(pre + 'fc_w').data, this.p(pre + 'fc_b').data, C, M);
+      for (let j = 0; j < M; j++) {
+        const v = fc[j];
+        // identical expression to gelu() in tensor.js
+        fc[j] = 0.5 * v * (1 + Math.tanh(KV_GELU_C * (v + 0.044715 * v * v * v)));
+      }
+      linearRowInto(tmpC, fc, this.p(pre + 'fc2_w').data, this.p(pre + 'fc2_b').data, M, C);
+      for (let j = 0; j < C; j++) x[j] = x[j] + tmpC[j];
+    }
+
+    const hf = new Float32Array(C);
+    layerNormRowInto(x, hf, C, this.p('lnf_w').data, this.p('lnf_b').data, eps);
+    // logits = hf @ wte^T (i-k-j float32 accumulation, k ascending)
+    const logits = new Float32Array(V);
+    for (let kk = 0; kk < C; kk++) {
+      const a = hf[kk];
+      for (let j = 0; j < V; j++) logits[j] = logits[j] + a * wte[j * C + kk];
+    }
+    cache.len = t + 1;
+    return logits;
+  }
+
+  /**
+   * Reset cache, feed the window ids[0..n-2], then return logits for ids[n-1]
+   * (the same row forward() gives for that window). The window is the last
+   * cache.maxLen ids, exactly like generate(): when it slides, positions
+   * restart at 0, which is why a slide requires re-prefilling.
+   */
+  prefillCache(ids, cache) {
+    cache.len = 0;
+    const n = ids.length;
+    if (n === 0) return null;
+    const ctx = n > cache.maxLen ? ids.slice(n - cache.maxLen) : ids;
+    for (let i = 0; i < ctx.length - 1; i++) this.forwardStep(ctx[i], cache);
+    return this.forwardStep(ctx[ctx.length - 1], cache);
+  }
+
   /**
    * Autoregressive sampling. Options:
    *   maxNewTokens, temperature (<=0.01 = greedy), topK (0 = off),
    *   topP (1 = off), rng () => [0,1), decode (ids => string),
    *   stopStrings (strings that end generation; stripped from output).
+   * Uses the KV cache: one forward step per new token while the window is
+   * unchanged, re-prefilling only when the context window slides.
    */
   generate(promptIds, opts = {}) {
     const {
       maxNewTokens = 80, temperature = 0.8, topK = 40, topP = 0.95,
       rng = Math.random, decode = null, stopStrings = [],
     } = opts;
-    const V = this.config.vocab_size;
+    const ctxMax = this.config.context_len;
     const ids = promptIds.slice();
     const out = [];
     let text = '';
+    let cache = null;
     for (let step = 0; step < maxNewTokens; step++) {
-      const ctx = ids.slice(-this.config.context_len);
-      const logits = this.forward(Int32Array.from(ctx), 1, ctx.length);
-      const off = (ctx.length - 1) * V;
-      const row = logits.data.subarray(off, off + V);
+      let row;
+      if (!cache || cache.len !== Math.min(ids.length, ctxMax) - 1) {
+        cache = this.createKVCache(ctxMax);
+        row = this.prefillCache(ids, cache);
+      } else {
+        row = this.forwardStep(ids[ids.length - 1], cache);
+      }
+      if (!row) break; // empty prompt
       const next = sampleToken(row, temperature, topK, topP, rng);
       out.push(next);
       ids.push(next);

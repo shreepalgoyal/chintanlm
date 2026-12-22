@@ -422,15 +422,24 @@ function buildPrompt(question) {
 
 /** One generation run. onText(text) is called as tokens stream in. */
 async function generateRaw(prompt, { temperature, topK, repPenalty, maxTokens, onText }) {
-  const V = model.config.vocab_size;
+  const ctxMax = model.config.context_len;
   let ids = tokenizer.encode(prompt);
   const out = [];
+  let cache = null;
+  let logits = null;
   stopGeneration = false;
   while (out.length < maxTokens && !stopGeneration) {
-    const ctx = ids.slice(-model.config.context_len);
-    const logits = model.forward(Int32Array.from(ctx), 1, ctx.length);
-    const off = (ctx.length - 1) * V;
-    const next = sampleToken(logits.data.subarray(off, off + V), temperature, topK, 0.95, Math.random, {
+    // KV-cached decoding: reuse keys/values for the unchanged prefix and
+    // decode one token per step; only re-prefill when the window slides
+    // (absolute positions shift) or on the first token.
+    if (!cache || cache.len !== Math.min(ids.length, ctxMax) - 1) {
+      cache = model.createKVCache(ctxMax);
+      logits = model.prefillCache(ids, cache);
+    } else {
+      logits = model.forwardStep(ids[ids.length - 1], cache);
+    }
+    if (!logits) break; // empty prompt
+    const next = sampleToken(logits, temperature, topK, 0.95, Math.random, {
       repetitionPenalty: repPenalty, penalizeIds: out,
     });
     out.push(next);

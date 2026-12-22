@@ -113,6 +113,57 @@ check('training reduces loss', last < first, `(first=${first.toFixed(3)} last=${
 const gen = mini.generate(miniTok.encode('the quick'), { maxNewTokens: 12, temperature: 0.7, decode: (ids) => miniTok.decode(ids) });
 check('generation returns text', typeof gen.text === 'string' && gen.tokens.length === 12, JSON.stringify(gen.text));
 
+// --- KV-cache decode: bit-exact logits vs forward(), greedy parity incl. window slide ---
+{
+  const longPrompt = miniTok.encode('the quick brown fox jumps over the lazy dog. '.repeat(4));
+  const promptIds = longPrompt.slice(0, 12);
+  const V = mini.config.vocab_size;
+  const cache = mini.createKVCache(32);
+  let maxLogitDiff = 0;
+  const cmp = (stepLogits, prefixLen) => {
+    const full = mini.forward(Int32Array.from(promptIds.slice(0, prefixLen)), 1, prefixLen);
+    const base = (prefixLen - 1) * V;
+    for (let j = 0; j < V; j++) {
+      maxLogitDiff = Math.max(maxLogitDiff, Math.abs(stepLogits[j] - full.data[base + j]));
+    }
+  };
+  cmp(mini.prefillCache(promptIds.slice(0, 7), cache), 7);
+  for (let t = 7; t < promptIds.length; t++) cmp(mini.forwardStep(promptIds[t], cache), t + 1);
+  check('KV cache logits match forward() (prefill + incremental steps)',
+    maxLogitDiff === 0, `(maxDiff=${maxLogitDiff})`);
+
+  // Greedy generation across a context-window slide must equal uncached forward greedy.
+  const sliding = new ChintanLM({
+    vocab_size: miniTok.vocabSize, d_model: 32, n_layer: 2, n_head: 4, context_len: 16, mlp_ratio: 4,
+  }).initRandom(5);
+  const naiveGreedy = (m, prompt, n) => {
+    const ctxMax = m.config.context_len, v = m.config.vocab_size;
+    const ids = prompt.slice(), out = [];
+    for (let i = 0; i < n; i++) {
+      const ctx = ids.slice(-ctxMax);
+      const lg = m.forward(Int32Array.from(ctx), 1, ctx.length);
+      const off = (ctx.length - 1) * v;
+      let best = 0;
+      for (let j = 1; j < v; j++) if (lg.data[off + j] > lg.data[off + best]) best = j;
+      out.push(best);
+      ids.push(best);
+    }
+    return out;
+  };
+  const slidingPrompt = promptIds.slice(0, 10);
+  const cachedOut = sliding.generate(slidingPrompt, { maxNewTokens: 24, temperature: 0 }).tokens;
+  const naiveOut = naiveGreedy(sliding, slidingPrompt, 24);
+  check('greedy generation parity across context-window slide',
+    cachedOut.length === 24 && JSON.stringify(cachedOut) === JSON.stringify(naiveOut),
+    `(${cachedOut.length} tokens)`);
+  // Mutable cache guard: a full cache rejects another step instead of corrupting memory.
+  const smallCache = sliding.createKVCache(16);
+  sliding.prefillCache(longPrompt.slice(0, 16), smallCache);
+  let threw = false;
+  try { sliding.forwardStep(0, smallCache); } catch (e) { threw = /cache full/.test(e.message); }
+  check('forwardStep rejects a full cache with a clear error', threw);
+}
+
 // --- q8 roundtrip of the full-size architecture ---
 const full = new ChintanLM().initRandom(9);
 const payload = full.exportWeightsQ8(shippedTokenizer ? shippedTokenizer.toJSON() : null);
