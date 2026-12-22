@@ -292,6 +292,16 @@ button { font-family: inherit; }
 .card h3 { font-size: 15px; margin: 20px 0 8px; }
 .card p { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 .card p:first-child { margin-top: 0; }
+.warn-note {
+  border-left: 3px solid var(--gold);
+  background: var(--panel-alt);
+  color: var(--text) !important;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 12px 0 0;
+}
 code.inline { background: var(--panel-alt); border-radius: 6px; padding: 1px 6px; font-size: 13px; color: var(--text); }
 
 .btn {

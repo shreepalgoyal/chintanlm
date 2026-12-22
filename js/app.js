@@ -703,6 +703,7 @@ async function runTraining() {
   lossHistory = [];
   $('trainProgressBar').style.width = '0%';
   $('trainProgressText').textContent = 'starting…';
+  if ($('trainOverfitWarn')) $('trainOverfitWarn').hidden = true;
   drawLossChart();
   logTrain(mode === 'fresh' ? `Training from scratch (${archName})…` : 'Fine-tuning current model…');
   try {
@@ -746,6 +747,7 @@ async function runTraining() {
           const eta = rate > 0 ? Math.ceil((steps - stepsDone) / rate) : 0;
           $('trainProgressText').textContent =
             `step ${step + 1}/${steps} · loss ${loss.toFixed(3)} · avg(last 10) ${avg.toFixed(3)} · ~${eta}s left`;
+          if ($('trainOverfitWarn')) $('trainOverfitWarn').hidden = avg >= 0.15;
           drawLossChart();
         }
       },

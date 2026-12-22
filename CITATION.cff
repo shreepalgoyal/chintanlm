@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use ChintanLM in a project, course, or paper, please cite it as below."
+title: "ChintanLM: Bharat's tiny browser LLM"
+type: software
+version: 2.0.0
+date-released: "2026-12-22"
+license: MIT
+abstract: >-
+  ChintanLM is a from-scratch decoder-only Transformer that trains and runs
+  entirely offline in a single HTML file. It ships with a dependency-free
+  JavaScript reverse-mode autograd engine, a byte-level BPE tokenizer, an
+  AdamW trainer, KV-cached inference, and a PyTorch twin that is verified to
+  produce the same greedy tokens.
+authors:
+  - family-names: Goyal
+    given-names: Shreepal
+    alias: shreepalgoyal
+repository-code: "https://github.com/shreepalgoyal/chintanlm"
+url: "https://shreepalgoyal.github.io/chintanlm/"
+keywords:
+  - language model
+  - transformer
+  - autograd
+  - browser
+  - offline
+  - tinyML
+  - education
+  - India

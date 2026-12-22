@@ -78,6 +78,8 @@ python3 python/train.py --init-from model/weights.q8.json --data my-notes.txt --
 
 Why is the whole app ~2.4 MB? 1.7M int8 weights ≈ 1.7 MB (+ base64 in HTML) + ~13 KB tokenizer + a few hundred KB of code/CSS. Float32 would be ~6.8 MB. Bigger presets scale linearly. Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+New to Transformers or teaching a class? [`docs/LEARNING_PATH.md`](docs/LEARNING_PATH.md) is a guided reading path from autograd to browser training, mapped to micrograd/nanoGPT concepts, with exercises and test commands.
+
 ### Sample outputs (greedy, shipped starter)
 
 ```
@@ -120,10 +122,12 @@ chintanlm/
 ├── data/corpus.txt         ← training corpus for the starter model
 ├── docs/
 │   ├── ARCHITECTURE.md     ← algorithms, equations, scaling, weight format
+│   ├── LEARNING_PATH.md    ← student path: autograd → tokenizer → transformer → training
 │   ├── TRAINING.md         ← how to train well (browser + Mac), modes & personas
 │   ├── BENCHMARKS.md       ← evaluation methodology & latest scores
 │   ├── EXTENDING.md        ← adding pages, presets, formats, roadmap hooks
 │   └── assets/screenshot.png
+├── CITATION.cff            ← cite ChintanLM in course projects / papers
 ├── .github/workflows/ci.yml ← CI: Node tests, build-drift check, Python twin tests
 ├── tests/
 │   ├── run-tests.mjs       ← gradient checks, parity, presets, scoring, training smoke
@@ -161,4 +165,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/EXTENDING.md](docs/EXTENDING.md
 
 ## 📄 License
 
-MIT — see [LICENSE](LICENSE). Book text is public domain (Project Gutenberg); instruction data, code and the India-first additions were written for this project. Starter weights were trained on that corpus.
+MIT — see [LICENSE](LICENSE). Book text is public domain (Project Gutenberg); instruction data, code and the India-first additions were written for this project. Starter weights were trained on that corpus. Using ChintanLM in a course project or paper? Cite it with [`CITATION.cff`](CITATION.cff).

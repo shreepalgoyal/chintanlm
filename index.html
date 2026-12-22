@@ -306,6 +306,16 @@ button { font-family: inherit; }
 .card h3 { font-size: 15px; margin: 20px 0 8px; }
 .card p { color: var(--muted); font-size: 14.5px; line-height: 1.6; }
 .card p:first-child { margin-top: 0; }
+.warn-note {
+  border-left: 3px solid var(--gold);
+  background: var(--panel-alt);
+  color: var(--text) !important;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin: 12px 0 0;
+}
 code.inline { background: var(--panel-alt); border-radius: 6px; padding: 1px 6px; font-size: 13px; color: var(--text); }
 
 .btn {
@@ -688,6 +698,7 @@ Chintan: Gravity is a force that pulls objects toward each other.</pre>
           </div>
           <div class="progress-track"><div id="trainProgressBar" class="progress-bar"></div></div>
           <p id="trainProgressText">idle — press Start training</p>
+          <p id="trainOverfitWarn" class="warn-note" hidden>⚠️ <b>Very low loss (&lt; 0.15):</b> the model is probably memorizing your text word-for-word. It will recall your exact lines, but may not generalize to reworded questions — add more varied text or use fewer steps.</p>
           <canvas id="lossCanvas" width="1000" height="340"></canvas>
           <div id="trainLog" class="log-box">training log will appear here…</div>
         </div>
@@ -707,6 +718,7 @@ Chintan:</textarea>
             <button id="resetStarterBtn" class="btn secondary" type="button">↺ Restore starter model</button>
           </div>
           <p>Weights files (<code class="inline">chintan-q8-v1</code>) also work with the Python trainer: <code class="inline">python3 python/train.py --init-from my-weights.json</code>. Older <code class="inline">sparklm-q8-v1</code> files still load.</p>
+          <p class="warn-note">🔒 <b>Before sharing weights:</b> a fine-tuned model memorizes patterns from the text you trained it on — anyone with the file can make it repeat that text. Don't share weights trained on private notes, passwords, phone numbers or other personal data.</p>
         </div>
       </div>
     </section>
@@ -787,7 +799,8 @@ Chintan:</textarea>
               <li><b>From scratch:</b> random brain — watch learning from zero (loss starts ≈6.6).</li>
               <li>Format chat data as <code>You: …<br>Chintan: …</code> blocks, blank line between topics.</li>
               <li>Phones: batch 4, seq 32, ~200 steps. Mac: batch 8–16, seq 64, 300+ steps.</li>
-              <li>After training, download weights — they're your personal model file, loadable anywhere.</li>
+              <li>After training, download weights — they're your personal model file, loadable anywhere. <b>Before sharing them:</b> a fine-tuned model can repeat text it was trained on, so never share weights trained on private notes, passwords or personal data.</li>
+              <li><b>Overfitting:</b> if loss falls below ~0.15 the model is memorizing your exact lines word-for-word (great for recall, weak on reworded questions). Add more varied text or use fewer steps if you want it to generalize.</li>
             </ul>
           </div>
           <div class="doc-sec">
@@ -3223,6 +3236,7 @@ async function runTraining() {
   lossHistory = [];
   $('trainProgressBar').style.width = '0%';
   $('trainProgressText').textContent = 'starting…';
+  if ($('trainOverfitWarn')) $('trainOverfitWarn').hidden = true;
   drawLossChart();
   logTrain(mode === 'fresh' ? `Training from scratch (${archName})…` : 'Fine-tuning current model…');
   try {
@@ -3266,6 +3280,7 @@ async function runTraining() {
           const eta = rate > 0 ? Math.ceil((steps - stepsDone) / rate) : 0;
           $('trainProgressText').textContent =
             `step ${step + 1}/${steps} · loss ${loss.toFixed(3)} · avg(last 10) ${avg.toFixed(3)} · ~${eta}s left`;
+          if ($('trainOverfitWarn')) $('trainOverfitWarn').hidden = avg >= 0.15;
           drawLossChart();
         }
       },
